@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { drawPixels, type Snapshot } from "../lib/art";
+import type { Thickness } from "../lib/model3d";
 import { cn } from "../utils/cn";
 
 interface PixelCanvasProps {
@@ -13,6 +14,8 @@ interface PixelCanvasProps {
   showGrid: boolean;
   brush: number;
   pan: boolean;
+  /** Couche d'épaisseur (mode 3D) : les pixels plats sont assombris */
+  thickness?: Thickness | null;
   onDown: (x: number, y: number, e: React.PointerEvent) => void;
   onMove: (x: number, y: number, e: React.PointerEvent) => void;
   onUp: (cancelled: boolean) => void;
@@ -35,12 +38,15 @@ export default function PixelCanvas({
   showGrid,
   brush,
   pan,
+  thickness,
   onDown,
   onMove,
   onUp,
 }: PixelCanvasProps) {
   const { width, height, pixels } = doc;
   const drawRef = useRef<HTMLCanvasElement | null>(null);
+  const veilRef = useRef<HTMLCanvasElement | null>(null);
+  const veilDataRef = useRef<{ key: string; data: ImageData } | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
 
   // Le canvas a une résolution de 1 pixel par case ; le CSS l'agrandit
@@ -48,6 +54,25 @@ export default function PixelCanvas({
     const ctx = drawRef.current?.getContext("2d");
     if (ctx) drawPixels(ctx, pixels, width, height);
   }, [pixels, width, height]);
+
+  // En mode 3D, les pixels sans volume sont assombris
+  useLayoutEffect(() => {
+    const canvas = veilRef.current;
+    if (!canvas || !thickness) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    // L'ImageData est réutilisée : peindre ne doit pas allouer à chaque geste
+    const key = `${width}x${height}`;
+    if (veilDataRef.current?.key !== key) {
+      veilDataRef.current = { key, data: new ImageData(width, height) };
+    }
+    const veil = veilDataRef.current.data;
+    veil.data.fill(0);
+    for (let i = 0; i < width * height; i++) {
+      if (pixels[i] !== 0 && !thickness[i]) veil.data[i * 4 + 3] = 165;
+    }
+    ctx.putImageData(veil, 0, 0);
+  }, [thickness, pixels, width, height]);
 
   const cellAt = (e: React.PointerEvent) => {
     const r = drawRef.current!.getBoundingClientRect();
@@ -105,6 +130,30 @@ export default function PixelCanvas({
         onPointerLeave={() => setHover(null)}
         onContextMenu={(e) => e.preventDefault()}
       />
+
+      {thickness && (
+        <canvas
+          ref={veilRef}
+          width={width}
+          height={height}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        />
+      )}
+
+      {thickness && hover && zoom >= 2 && (
+        <div
+          className="pointer-events-none absolute whitespace-nowrap rounded bg-zinc-950/90 px-1 py-0.5 text-[10px] font-semibold tabular-nums text-lime-300 ring-1 ring-zinc-700"
+          style={{
+            left: Math.min(hover.x * zoom, width * zoom - 46),
+            top: Math.max(0, hover.y * zoom - 16),
+          }}
+        >
+          {thickness[hover.y * width + hover.x] > 0
+            ? `ép. ${thickness[hover.y * width + hover.x]}`
+            : "plat"}
+        </div>
+      )}
 
       {showGrid && zoom >= MIN_GRID_ZOOM && (
         <>
