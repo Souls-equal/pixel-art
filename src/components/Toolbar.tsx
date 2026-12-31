@@ -1,0 +1,150 @@
+import {
+  Circle,
+  Eraser,
+  FlipVertical2,
+  Grid3x3,
+  Hand,
+  PaintBucket,
+  Pencil,
+  Pipette,
+  Redo2,
+  Slash,
+  Square,
+  SquareDashed,
+  Trash2,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
+import type { Tool } from "../lib/art";
+import { cn } from "../utils/cn";
+
+interface ToolbarProps {
+  tool: Tool;
+  onToolChange: (t: Tool) => void;
+  shapeFilled: boolean;
+  onToggleShapeFilled: () => void;
+  mirror: boolean;
+  onToggleMirror: () => void;
+  showGrid: boolean;
+  onToggleGrid: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  onClear: () => void;
+}
+
+const TOOLS: Array<{ id: Tool; label: string; shortcut: string; icon: LucideIcon }> = [
+  { id: "pencil", label: "Crayon", shortcut: "B", icon: Pencil },
+  { id: "eraser", label: "Gomme", shortcut: "E", icon: Eraser },
+  { id: "fill", label: "Pot", shortcut: "G", icon: PaintBucket },
+  { id: "picker", label: "Pipette", shortcut: "I", icon: Pipette },
+  { id: "line", label: "Ligne", shortcut: "L", icon: Slash },
+  { id: "rectangle", label: "Rectangle", shortcut: "R", icon: Square },
+  { id: "circle", label: "Ellipse", shortcut: "O", icon: Circle },
+  { id: "pan", label: "Déplacer", shortcut: "H", icon: Hand },
+];
+
+function ToolButton({
+  icon: Icon,
+  label,
+  title,
+  selected,
+  pressed,
+  disabled,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  title: string;
+  selected?: boolean;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-pressed={selected ?? pressed}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "flex w-[62px] shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-2 text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-50",
+        pressed && "bg-zinc-800 text-lime-400 hover:text-lime-300",
+        selected && "bg-lime-400 text-zinc-950 hover:bg-lime-400 hover:text-zinc-950",
+        "disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+      )}
+    >
+      <Icon className="h-5 w-5" />
+      <span className="text-[11px] font-medium leading-none">{label}</span>
+    </button>
+  );
+}
+
+const Divider = () => (
+  <div className="h-8 w-px shrink-0 bg-zinc-800 lg:col-span-2 lg:my-1 lg:h-px lg:w-full" />
+);
+
+export default function Toolbar(props: ToolbarProps) {
+  const { tool, shapeFilled } = props;
+  const isShape = tool === "rectangle" || tool === "circle";
+
+  return (
+    <div className="flex items-center gap-1 overflow-x-auto p-2 lg:grid lg:grid-cols-2">
+      {TOOLS.map((t) => (
+        <ToolButton
+          key={t.id}
+          icon={t.icon}
+          label={t.label}
+          title={`${t.label} (${t.shortcut})`}
+          selected={tool === t.id}
+          onClick={() => props.onToolChange(t.id)}
+        />
+      ))}
+
+      <Divider />
+
+      <ToolButton
+        icon={SquareDashed}
+        label="Rempli"
+        title="Rectangles et ellipses remplis plutôt qu'en contour"
+        pressed={shapeFilled}
+        disabled={!isShape}
+        onClick={props.onToggleShapeFilled}
+      />
+      <ToolButton
+        icon={FlipVertical2}
+        label="Miroir"
+        title="Dessiner en symétrie gauche-droite"
+        pressed={props.mirror}
+        onClick={props.onToggleMirror}
+      />
+      <ToolButton
+        icon={Grid3x3}
+        label="Grille"
+        title="Afficher la grille (visible à partir du zoom 4×)"
+        pressed={props.showGrid}
+        onClick={props.onToggleGrid}
+      />
+      <ToolButton icon={Trash2} label="Effacer" title="Effacer toute la toile" onClick={props.onClear} />
+
+      <Divider />
+
+      <ToolButton
+        icon={Undo2}
+        label="Annuler"
+        title="Annuler (Ctrl+Z)"
+        disabled={!props.canUndo}
+        onClick={props.onUndo}
+      />
+      <ToolButton
+        icon={Redo2}
+        label="Rétablir"
+        title="Rétablir (Ctrl+Y)"
+        disabled={!props.canRedo}
+        onClick={props.onRedo}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,650 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Check, Download, ImagePlus, Maximize, Minus, Plus, TriangleAlert } from "lucide-react";
+import PixelCanvas from "./components/PixelCanvas";
+import Toolbar from "./components/Toolbar";
+import SidePanel from "./components/SidePanel";
+import ImportDialog from "./components/ImportDialog";
+import {
+  MAX_BRUSH,
+  MAX_SIZE,
+  TEMPLATES,
+  clamp,
+  exportPng,
+  floodFill,
+  hexToPixel,
+  paint,
+  pixelToHex,
+  resizeSnapshot,
+  samePixels,
+  templateToPixels,
+  traceLine,
+  traceShape,
+  type ArtTemplate,
+  type ResizeMode,
+  type Snapshot,
+  type Tool,
+} from "./lib/art";
+import { loadImportSource, type ImportSource } from "./lib/importImage";
+import { loadCustomColors, loadDrawing, saveCustomColors, saveDrawing } from "./lib/storage";
+import { cn } from "./utils/cn";
+
+const FIRST_DRAWING: Snapshot = {
+  width: 32,
+  height: 32,
+  pixels: templateToPixels(TEMPLATES[0], 32, 32),
+};
+
+const SHORTCUTS: Record<string, Tool> = {
+  b: "pencil",
+  e: "eraser",
+  g: "fill",
+  i: "picker",
+  l: "line",
+  r: "rectangle",
+  o: "circle",
+  h: "pan",
+};
+
+/* ---------------- Historique ---------------- */
+
+interface History {
+  past: Snapshot[];
+  future: Snapshot[];
+}
+
+const MAX_STEPS = 80;
+const MAX_HISTORY_PIXELS = 50_000_000;
+
+/** Oublie les étapes les plus anciennes quand l'historique devient trop lourd */
+function trimHistory(past: Snapshot[]): Snapshot[] {
+  let total = 0;
+  let from = past.length;
+  while (from > 0 && past.length - from < MAX_STEPS) {
+    total += past[from - 1].pixels.length;
+    if (total > MAX_HISTORY_PIXELS) break;
+    from--;
+  }
+  return past.slice(from);
+}
+
+/* ---------------- Gestes ---------------- */
+
+type Stroke =
+  | { kind: "pan"; x: number; y: number; left: number; top: number }
+  | { kind: "pick" }
+  | { kind: "free"; before: Snapshot; value: number; x: number; y: number }
+  | {
+      kind: "shape";
+      before: Snapshot;
+      value: number;
+      tool: "line" | "rectangle" | "circle";
+      x: number;
+      y: number;
+    };
+
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 64;
+
+export default function App() {
+  const [doc, setDoc] = useState<Snapshot>(FIRST_DRAWING);
+  const [ready, setReady] = useState(false);
+  const [history, setHistory] = useState<History>({ past: [], future: [] });
+
+  const [tool, setTool] = useState<Tool>("pencil");
+  const [color, setColor] = useState("#e63946");
+  const [brush, setBrush] = useState(1);
+  const [shapeFilled, setShapeFilled] = useState(false);
+  const [mirror, setMirror] = useState(false);
+  const [showGrid, setShowGrid] = useState(true);
+  const [recentColors, setRecentColors] = useState<string[]>([]);
+  const [customColors, setCustomColors] = useState<string[]>(loadCustomColors);
+
+  const [fileName, setFileName] = useState("pixel-art");
+  const [exportBg, setExportBg] = useState<string | null>(null);
+
+  const [importSource, setImportSource] = useState<ImportSource | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  /* Le dessin le plus récent, lisible entre deux rendus pendant un geste */
+  const docRef = useRef(doc);
+  const strokeRef = useRef<Stroke | null>(null);
+
+  const notify = useCallback((text: string, error = false) => {
+    setToast({ text, error });
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), error ? 4500 : 2600);
+  }, []);
+
+  /* ---------------- Zoom ---------------- */
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [viewport, setViewport] = useState({ w: 0, h: 0 });
+  /** null = ajusté automatiquement à l'espace disponible */
+  const [manualZoom, setManualZoom] = useState<number | null>(null);
+
+  const fit = Math.min((viewport.w - 56) / doc.width, (viewport.h - 56) / doc.height);
+  const fitZoom = clamp(fit >= 1 ? Math.floor(fit) : fit, MIN_ZOOM, 48);
+  const zoom = manualZoom ?? fitZoom;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+
+  const anchorRef = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null);
+
+  const stepZoom = useCallback((direction: 1 | -1, at?: { x: number; y: number }) => {
+    const z = zoomRef.current;
+    let next: number;
+    if (direction > 0) next = z < 1 ? Math.min(1, z * 1.5) : Math.max(z + 1, Math.round(z * 1.25));
+    else next = z <= 1 ? z / 1.5 : Math.min(z - 1, Math.round(z / 1.25));
+    next = clamp(next, MIN_ZOOM, MAX_ZOOM);
+
+    const canvas = canvasRef.current?.getBoundingClientRect();
+    const view = scrollRef.current?.getBoundingClientRect();
+    if (canvas && view) {
+      const x = at?.x ?? view.left + view.width / 2;
+      const y = at?.y ?? view.top + view.height / 2;
+      anchorRef.current = {
+        x,
+        y,
+        fx: (x - canvas.left) / canvas.width,
+        fy: (y - canvas.top) / canvas.height,
+      };
+    }
+    setManualZoom(next);
+  }, []);
+
+  // Garde le point visé sous le curseur après un changement de zoom
+  useLayoutEffect(() => {
+    const a = anchorRef.current;
+    const canvas = canvasRef.current?.getBoundingClientRect();
+    if (!a || !canvas || !scrollRef.current) return;
+    scrollRef.current.scrollLeft += canvas.left + a.fx * canvas.width - a.x;
+    scrollRef.current.scrollTop += canvas.top + a.fy * canvas.height - a.y;
+    anchorRef.current = null;
+  }, [zoom]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setViewport({ w: r.width, h: r.height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      stepZoom(e.deltaY < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("wheel", onWheel);
+    };
+  }, [stepZoom]);
+
+  /* ---------------- Dessin & historique ---------------- */
+
+  const show = useCallback((next: Snapshot) => {
+    const prev = docRef.current;
+    if (prev.width !== next.width || prev.height !== next.height) setManualZoom(null);
+    docRef.current = next;
+    setDoc(next);
+  }, []);
+
+  const record = (before: Snapshot) =>
+    setHistory((h) => ({ past: trimHistory([...h.past, before]), future: [] }));
+
+  const commit = (next: Snapshot) => {
+    record(docRef.current);
+    show(next);
+  };
+
+  const undo = () => {
+    const last = history.past[history.past.length - 1];
+    if (!last || strokeRef.current) return;
+    setHistory({ past: history.past.slice(0, -1), future: [...history.future, docRef.current] });
+    show(last);
+  };
+
+  const redo = () => {
+    const next = history.future[history.future.length - 1];
+    if (!next || strokeRef.current) return;
+    setHistory({ past: [...history.past, docRef.current], future: history.future.slice(0, -1) });
+    show(next);
+  };
+
+  const rememberColor = () =>
+    setRecentColors((prev) => [color, ...prev.filter((c) => c !== color)].slice(0, 8));
+
+  /* ---------------- Gestes sur la toile ---------------- */
+
+  const pickAt = (x: number, y: number) => {
+    const { width, height, pixels } = docRef.current;
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const p = pixels[y * width + x];
+    if (p !== 0) setColor(pixelToHex(p));
+  };
+
+  const handleDown = (x: number, y: number, e: React.PointerEvent) => {
+    if (strokeRef.current) return;
+    const current = docRef.current;
+
+    if (tool === "pan" || e.button === 1) {
+      const s = scrollRef.current!;
+      strokeRef.current = {
+        kind: "pan",
+        x: e.clientX,
+        y: e.clientY,
+        left: s.scrollLeft,
+        top: s.scrollTop,
+      };
+      return;
+    }
+    if (tool === "picker" || e.altKey) {
+      strokeRef.current = { kind: "pick" };
+      pickAt(x, y);
+      return;
+    }
+
+    const erase = tool === "eraser" || e.button === 2;
+    const value = erase ? 0 : hexToPixel(color);
+    if (!erase) rememberColor();
+
+    if (tool === "fill") {
+      const pixels = floodFill(current.pixels, current.width, current.height, x, y, value);
+      if (pixels !== current.pixels) commit({ ...current, pixels });
+      return;
+    }
+
+    strokeRef.current =
+      tool === "pencil" || tool === "eraser"
+        ? { kind: "free", before: current, value, x, y }
+        : { kind: "shape", before: current, value, tool, x, y };
+    handleMove(x, y, e);
+  };
+
+  const handleMove = (x: number, y: number, e: React.PointerEvent) => {
+    const s = strokeRef.current;
+    if (!s) return;
+    if (s.kind === "pan") {
+      scrollRef.current!.scrollLeft = s.left - (e.clientX - s.x);
+      scrollRef.current!.scrollTop = s.top - (e.clientY - s.y);
+      return;
+    }
+    if (s.kind === "pick") {
+      pickAt(x, y);
+      return;
+    }
+
+    const { width, height } = s.before;
+    if (s.kind === "free") {
+      const pixels = paint(
+        docRef.current.pixels, width, height, s.value, brush, mirror,
+        (plot) => traceLine(s.x, s.y, x, y, plot)
+      );
+      s.x = x;
+      s.y = y;
+      show({ width, height, pixels });
+      return;
+    }
+    // Formes : toujours repartir du dessin d'avant le geste
+    const thickness = s.tool !== "line" && shapeFilled ? 1 : brush;
+    const pixels = paint(s.before.pixels, width, height, s.value, thickness, mirror, (plot) =>
+      s.tool === "line"
+        ? traceLine(s.x, s.y, x, y, plot)
+        : traceShape(s.tool, s.x, s.y, x, y, shapeFilled, width, height, plot)
+    );
+    show({ width, height, pixels });
+  };
+
+  const handleUp = (cancelled: boolean) => {
+    const s = strokeRef.current;
+    strokeRef.current = null;
+    if (!s || s.kind === "pan" || s.kind === "pick") return;
+    if (cancelled) show(s.before);
+    else if (!samePixels(s.before.pixels, docRef.current.pixels)) record(s.before);
+  };
+
+  /* ---------------- Actions ---------------- */
+
+  const resizeZone = (width: number, height: number, mode: ResizeMode) => {
+    const current = docRef.current;
+    if (current.width === width && current.height === height) return;
+    commit(resizeSnapshot(current, width, height, mode));
+    notify(`Zone de ${width} × ${height} px`);
+  };
+
+  const clearCanvas = () => {
+    const { width, height, pixels } = docRef.current;
+    if (pixels.every((p) => p === 0)) return;
+    commit({ width, height, pixels: new Uint32Array(width * height) });
+    notify("Toile effacée");
+  };
+
+  const loadTemplate = (t: ArtTemplate) => {
+    const { width, height } = docRef.current;
+    commit({ width, height, pixels: templateToPixels(t, width, height) });
+  };
+
+  const openImport = useCallback(
+    async (file: File) => {
+      try {
+        if (!file.type.startsWith("image/")) throw new Error("type");
+        setImportSource(await loadImportSource(file));
+      } catch {
+        notify("Ce fichier n'est pas une image lisible par le navigateur", true);
+      }
+    },
+    [notify]
+  );
+
+  const applyImport = (next: Snapshot) => {
+    commit(next);
+    setImportSource(null);
+    notify(`Image importée dans une zone de ${next.width} × ${next.height} px`);
+  };
+
+  const download = async () => {
+    const current = docRef.current;
+    const blob = await exportPng(current, exportBg);
+    if (!blob) {
+      notify("L'export a échoué", true);
+      return;
+    }
+    const name = fileName.trim().replace(/\.png$/i, "").replace(/[\\/:*?"<>|]/g, "-");
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${name || "pixel-art"}.png`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    notify(`PNG de ${current.width} × ${current.height} px téléchargé`);
+  };
+
+  /* ---------------- Sauvegarde ---------------- */
+
+  useEffect(() => {
+    let done = false;
+    const finish = (saved: Snapshot | null) => {
+      if (done) return;
+      done = true;
+      if (saved && saved.width <= MAX_SIZE && saved.height <= MAX_SIZE) show(saved);
+      setReady(true);
+    };
+    loadDrawing().then(finish);
+    const timeout = window.setTimeout(() => finish(null), 2000);
+    return () => {
+      done = true;
+      window.clearTimeout(timeout);
+    };
+  }, [show]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const t = window.setTimeout(() => saveDrawing(doc), 400);
+    return () => window.clearTimeout(t);
+  }, [doc, ready]);
+
+  useEffect(() => saveCustomColors(customColors), [customColors]);
+
+  /* ---------------- Clavier, collage, glisser-déposer ---------------- */
+
+  const dialogOpen = importSource !== null;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (dialogOpen) return;
+      const el = e.target as HTMLElement;
+      if (el instanceof HTMLInputElement && el.type !== "range") return;
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        if (key !== "z" && key !== "y") return;
+        e.preventDefault();
+        if (key === "y" || e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (e.altKey) return;
+      if (SHORTCUTS[key]) setTool(SHORTCUTS[key]);
+      else if (key === "+") stepZoom(1);
+      else if (key === "-") stepZoom(-1);
+      else if (key === "0") setManualZoom(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  useEffect(() => {
+    if (dialogOpen) return;
+    const hasFile = (e: DragEvent) => e.dataTransfer?.types.includes("Files");
+    const onPaste = (e: ClipboardEvent) => {
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+      if (file) openImport(file);
+    };
+    const onOver = (e: DragEvent) => {
+      if (!hasFile(e)) return;
+      e.preventDefault();
+      setDragging(true);
+    };
+    const onLeave = (e: DragEvent) => {
+      if (!e.relatedTarget) setDragging(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      setDragging(false);
+      const file = e.dataTransfer?.files[0];
+      if (!file) return;
+      e.preventDefault();
+      openImport(file);
+    };
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [dialogOpen, openImport]);
+
+  /* ---------------- Rendu ---------------- */
+
+  const chooseFile = () => fileInputRef.current?.click();
+  const zoomLabel = zoom >= 1 ? `${zoom}×` : `${Math.round(zoom * 100)} %`;
+
+  return (
+    <div className="flex h-full flex-col bg-zinc-950">
+      <header className="flex items-center gap-3 border-b border-zinc-800 bg-zinc-900 px-4 py-3">
+        <h1 className="font-display text-[11px] leading-tight text-zinc-50 sm:text-xs">
+          PIXEL STUDIO
+        </h1>
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={chooseFile}
+            className="flex items-center gap-2 rounded-xl bg-zinc-800 px-3.5 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:bg-zinc-700"
+          >
+            <ImagePlus className="h-4 w-4" />
+            <span className="max-sm:sr-only">Importer une image</span>
+          </button>
+          <button
+            type="button"
+            onClick={download}
+            className="flex items-center gap-2 rounded-xl bg-lime-400 px-3.5 py-2 text-sm font-bold text-zinc-950 transition-colors hover:bg-lime-300"
+          >
+            <Download className="h-4 w-4" strokeWidth={2.5} />
+            <span className="max-sm:hidden">Exporter en PNG</span>
+            <span className="sm:hidden">PNG</span>
+          </button>
+        </div>
+      </header>
+
+      <div className="flex flex-1 flex-col overflow-y-auto lg:min-h-0 lg:flex-row lg:overflow-hidden">
+        <aside className="shrink-0 border-b border-zinc-800 bg-zinc-900 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+          <Toolbar
+            tool={tool}
+            onToolChange={setTool}
+            shapeFilled={shapeFilled}
+            onToggleShapeFilled={() => setShapeFilled((v) => !v)}
+            mirror={mirror}
+            onToggleMirror={() => setMirror((v) => !v)}
+            showGrid={showGrid}
+            onToggleGrid={() => setShowGrid((v) => !v)}
+            canUndo={history.past.length > 0}
+            canRedo={history.future.length > 0}
+            onUndo={undo}
+            onRedo={redo}
+            onClear={clearCanvas}
+          />
+        </aside>
+
+        <main className="flex h-[68vh] shrink-0 flex-col lg:h-auto lg:min-w-0 lg:flex-1 lg:shrink">
+          <div ref={scrollRef} className="dot-grid min-h-0 flex-1 overflow-auto">
+            <div className="flex min-h-full w-max min-w-full items-center justify-center p-6">
+              <PixelCanvas
+                ref={canvasRef}
+                doc={doc}
+                visible={ready}
+                zoom={zoom}
+                viewport={viewport}
+                showGrid={showGrid}
+                brush={tool === "fill" || tool === "picker" ? 1 : brush}
+                pan={tool === "pan"}
+                onDown={handleDown}
+                onMove={handleMove}
+                onUp={handleUp}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 border-t border-zinc-800 bg-zinc-900 px-4 py-2 text-sm text-zinc-300">
+            <label className="flex items-center gap-2">
+              <span className="max-sm:sr-only">Épaisseur</span>
+              <input
+                type="range"
+                min={1}
+                max={MAX_BRUSH}
+                value={brush}
+                onChange={(e) => setBrush(Number(e.target.value))}
+                className="w-20 accent-lime-400 sm:w-28"
+              />
+              <span className="w-10 tabular-nums text-zinc-400">{brush} px</span>
+            </label>
+            <span className="ml-auto whitespace-nowrap tabular-nums text-zinc-400 max-sm:hidden">
+              {doc.width} × {doc.height} px
+            </span>
+            <div className="flex items-center gap-1 max-sm:ml-auto">
+              <button
+                type="button"
+                onClick={() => stepZoom(-1)}
+                aria-label="Dézoomer"
+                title="Dézoomer (−)"
+                className="rounded-lg p-1.5 hover:bg-zinc-800"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <span className="w-12 text-center tabular-nums">{zoomLabel}</span>
+              <button
+                type="button"
+                onClick={() => stepZoom(1)}
+                aria-label="Zoomer"
+                title="Zoomer (+)"
+                className="rounded-lg p-1.5 hover:bg-zinc-800"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setManualZoom(null)}
+                aria-label="Ajuster à l'écran"
+                title="Ajuster à l'écran (0)"
+                className={cn(
+                  "rounded-lg p-1.5 hover:bg-zinc-800",
+                  manualZoom === null && "text-lime-400"
+                )}
+              >
+                <Maximize className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </main>
+
+        <aside className="w-full shrink-0 border-t border-zinc-800 bg-zinc-900 lg:w-[330px] lg:overflow-y-auto lg:border-l lg:border-t-0">
+          <SidePanel
+            width={doc.width}
+            height={doc.height}
+            onResize={resizeZone}
+            color={color}
+            onColorChange={setColor}
+            recentColors={recentColors}
+            customColors={customColors}
+            onAddCustomColor={() =>
+              setCustomColors((prev) => (prev.includes(color) ? prev : [...prev, color]))
+            }
+            onRemoveCustomColor={(c) => setCustomColors((prev) => prev.filter((v) => v !== c))}
+            onChooseImage={chooseFile}
+            onLoadTemplate={loadTemplate}
+            fileName={fileName}
+            onFileNameChange={setFileName}
+            exportBg={exportBg}
+            onExportBgChange={setExportBg}
+            onDownload={download}
+          />
+        </aside>
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) openImport(file);
+          e.target.value = "";
+        }}
+      />
+
+      {importSource && (
+        <ImportDialog
+          source={importSource}
+          current={doc}
+          customColors={customColors}
+          onCancel={() => setImportSource(null)}
+          onApply={applyImport}
+        />
+      )}
+
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-zinc-950/80">
+          <p className="rounded-2xl border-2 border-dashed border-lime-400 px-10 py-8 text-lg font-semibold text-zinc-50">
+            Déposez l'image pour l'importer
+          </p>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          className="toast-in fixed bottom-16 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-xl bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-900 shadow-2xl"
+        >
+          {toast.error ? (
+            <TriangleAlert className="h-4 w-4 shrink-0 text-rose-600" strokeWidth={2.5} />
+          ) : (
+            <Check className="h-4 w-4 shrink-0 text-lime-600" strokeWidth={3} />
+          )}
+          {toast.text}
+        </div>
+      )}
+    </div>
+  );
+}

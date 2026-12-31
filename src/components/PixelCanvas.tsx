@@ -1,0 +1,137 @@
+import { useLayoutEffect, useRef, useState, type Ref } from "react";
+import { drawPixels, type Snapshot } from "../lib/art";
+import { cn } from "../utils/cn";
+
+interface PixelCanvasProps {
+  ref: Ref<HTMLCanvasElement>;
+  doc: Snapshot;
+  visible: boolean;
+  /** Taille d'une case à l'écran, en pixels CSS */
+  zoom: number;
+  /** Espace qui contient la toile, pour la caler sur un pixel d'écran entier */
+  viewport: { w: number; h: number };
+  showGrid: boolean;
+  brush: number;
+  pan: boolean;
+  onDown: (x: number, y: number, e: React.PointerEvent) => void;
+  onMove: (x: number, y: number, e: React.PointerEvent) => void;
+  onUp: (cancelled: boolean) => void;
+}
+
+/** En dessous de ce zoom, la grille masquerait le dessin */
+const MIN_GRID_ZOOM = 4;
+
+const gridLines = (step: number, rgba: string) => ({
+  backgroundImage: `linear-gradient(to right, ${rgba} 1px, transparent 1px), linear-gradient(to bottom, ${rgba} 1px, transparent 1px)`,
+  backgroundSize: `${step}px ${step}px`,
+});
+
+export default function PixelCanvas({
+  ref,
+  doc,
+  visible,
+  zoom,
+  viewport,
+  showGrid,
+  brush,
+  pan,
+  onDown,
+  onMove,
+  onUp,
+}: PixelCanvasProps) {
+  const { width, height, pixels } = doc;
+  const drawRef = useRef<HTMLCanvasElement | null>(null);
+  const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+
+  // Le canvas a une résolution de 1 pixel par case ; le CSS l'agrandit
+  useLayoutEffect(() => {
+    const ctx = drawRef.current?.getContext("2d");
+    if (ctx) drawPixels(ctx, pixels, width, height);
+  }, [pixels, width, height]);
+
+  const cellAt = (e: React.PointerEvent) => {
+    const r = drawRef.current!.getBoundingClientRect();
+    return {
+      x: Math.floor(((e.clientX - r.left) / r.width) * width),
+      y: Math.floor(((e.clientY - r.top) / r.height) * height),
+    };
+  };
+
+  const checker = Math.max(zoom, 8) * 2;
+  const offset = (brush - 1) >> 1;
+
+  return (
+    <div
+      className={cn(
+        "relative shrink-0 overflow-hidden shadow-[0_0_0_1px_rgba(255,255,255,0.12)]",
+        !visible && "invisible"
+      )}
+      style={{
+        width: width * zoom,
+        height: height * zoom,
+        // Un écart impair centrerait la toile sur un demi-pixel et brouillerait la grille
+        marginLeft: Math.abs(Math.round(viewport.w - width * zoom)) % 2,
+        marginTop: Math.abs(Math.round(viewport.h - height * zoom)) % 2,
+        background: `repeating-conic-gradient(#d9d9de 0 25%, #f4f4f5 0 50%) 0 0 / ${checker}px ${checker}px`,
+      }}
+    >
+      <canvas
+        ref={(el) => {
+          drawRef.current = el;
+          if (typeof ref === "function") ref(el);
+          else if (ref) ref.current = el;
+        }}
+        width={width}
+        height={height}
+        aria-label={`Zone de dessin de ${width} par ${height} pixels`}
+        className={cn(
+          "absolute inset-0 h-full w-full touch-none select-none",
+          zoom >= 1 && "pixelated",
+          pan ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"
+        )}
+        onPointerDown={(e) => {
+          if (e.button === 1) e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          const { x, y } = cellAt(e);
+          onDown(x, y, e);
+        }}
+        onPointerMove={(e) => {
+          const { x, y } = cellAt(e);
+          if (e.pointerType !== "touch" && (hover?.x !== x || hover?.y !== y)) setHover({ x, y });
+          onMove(x, y, e);
+        }}
+        onPointerUp={() => onUp(false)}
+        onPointerCancel={() => onUp(true)}
+        onPointerLeave={() => setHover(null)}
+        onContextMenu={(e) => e.preventDefault()}
+      />
+
+      {showGrid && zoom >= MIN_GRID_ZOOM && (
+        <>
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={gridLines(zoom, "rgba(120,120,130,0.3)")}
+          />
+          {Math.max(width, height) > 8 && (
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={gridLines(zoom * 8, "rgba(120,120,130,0.55)")}
+            />
+          )}
+        </>
+      )}
+
+      {hover && !pan && zoom * brush >= 4 && (
+        <div
+          className="pointer-events-none absolute border border-zinc-950 outline outline-white"
+          style={{
+            left: (hover.x - offset) * zoom,
+            top: (hover.y - offset) * zoom,
+            width: brush * zoom,
+            height: brush * zoom,
+          }}
+        />
+      )}
+    </div>
+  );
+}
