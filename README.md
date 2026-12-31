@@ -51,6 +51,16 @@ dans la couleur du pinceau. La **molette** règle l'épaisseur (1 → 8 px, une
 bague par passe) et le bouton **Dedans** place le contour à l'intérieur du
 dessin (il mange alors le bord) plutôt qu'autour. Une seule étape d'historique.
 
+**Copier / coller le relief** : dans le panneau 3D, « Copier » prend le volume
+du modèle courant (recadré sur la forme, les marges vides ne sont pas copiées),
+« Coller » l'applique au dessin ouvert. On garde ainsi le relief d'une épée pour
+une variante, ou d'un objet à un autre. À taille de zone identique, le collage
+retombe exactement sur les mêmes cases ; si les tailles diffèrent, le relief est
+centré sur le dessin et seules les cases qui tombent dans la toile sont
+reprises — le reste garde son volume. Une seule étape d'historique (Ctrl+Z).
+Raccourcis : **Shift+C** / **Shift+V** en mode 3D. Le presse-papiers survit au
+changement de dessin (galerie, import, nouvelle taille de zone).
+
 **Modèle 3D** : à partir du dessin, on extrude des pixels pour obtenir un item
 en volume (pack de textures, items Minecraft, props…).
 

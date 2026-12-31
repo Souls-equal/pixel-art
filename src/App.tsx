@@ -65,6 +65,12 @@ import {
 } from "./lib/model3d";
 import { autoThickness } from "./lib/relief";
 import {
+  contentBox,
+  cutRelief,
+  stickRelief,
+  type ReliefStamp,
+} from "./lib/reliefClipboard";
+import {
   loadCustomColors,
   loadDrawing,
   saveCustomColors,
@@ -221,6 +227,8 @@ export default function App() {
   const padStrokeRef = useRef<number | null>(null);
   /** Galerie des créations enregistrées */
   const [libraryOpen, setLibraryOpen] = useState(false);
+  /** Relief copié depuis un autre modèle, prêt à être collé */
+  const [reliefClip, setReliefClip] = useState<ReliefStamp | null>(null);
   /** Gestionnaire de molette courant : zoom, ou tolérance de l'outil Remplacer */
   const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
 
@@ -721,6 +729,46 @@ export default function App() {
     notify(`Relief appliqué (${reliefMax} px max)`);
   };
 
+  /** Copie le relief entier du modèle courant (recadré sur la forme) */
+  const copyRelief = () => {
+    const stamp = cutRelief(thicknessRef.current, docRef.current.width, docRef.current.height);
+    if (!stamp) {
+      notify("Aucun relief à copier : le modèle est encore plat", true);
+      return;
+    }
+    setReliefClip(stamp);
+    notify(`Relief copié (${stamp.width} × ${stamp.height}) — ouvrez un autre dessin pour le coller`);
+  };
+
+  /** Colle le relief copié, centré sur le dessin ; le surplus est rogné */
+  const pasteRelief = () => {
+    if (!reliefClip) {
+      notify("Aucun relief copié pour l'instant", true);
+      return;
+    }
+    const doc = docRef.current;
+    const anchor = contentBox(doc.pixels, doc.width, doc.height);
+    const { thickness: next, changed, placed } = stickRelief(
+      thicknessRef.current,
+      doc.width,
+      doc.height,
+      reliefClip,
+      anchor
+    );
+    if (!changed || !placed) {
+      notify("Le relief collé est déjà identique", true);
+      return;
+    }
+    record(scene());
+    showThickness(next);
+    const cropped = placed.w < reliefClip.width || placed.h < reliefClip.height;
+    notify(
+      `Relief collé : ${changed} case${changed > 1 ? "s" : ""}` +
+        (cropped ? " (rogné à la taille du dessin)" : "") +
+        " — Ctrl+Z pour annuler"
+    );
+  };
+
   const exportModel = () => {
     const doc = docRef.current;
     let map = thicknessRef.current;
@@ -822,6 +870,12 @@ export default function App() {
         return;
       }
       if (e.altKey) return;
+      if (mode === "3d" && e.shiftKey && (key === "c" || key === "v")) {
+        e.preventDefault();
+        if (key === "c") copyRelief();
+        else pasteRelief();
+        return;
+      }
       if (SHORTCUTS[key]) setTool(SHORTCUTS[key]);
       else if (key === "+") stepZoom(1);
       else if (key === "-") stepZoom(-1);
@@ -1101,6 +1155,9 @@ export default function App() {
               reliefMax={reliefMax}
               onReliefMaxChange={setReliefMax}
               onRelief={applyRelief}
+              reliefClip={reliefClip}
+              onCopyRelief={copyRelief}
+              onPasteRelief={pasteRelief}
               colorSource={modelColors}
               onColorSourceChange={setModelColors}
               stats={modelStats}

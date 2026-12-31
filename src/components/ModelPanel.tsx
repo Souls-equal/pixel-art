@@ -1,6 +1,7 @@
-import { Box, Layers, Palette, Sparkles, TriangleAlert } from "lucide-react";
+import { Box, ClipboardPaste, Copy, Layers, Palette, Sparkles, TriangleAlert } from "lucide-react";
 import type { ResizeMode } from "../lib/art";
 import { MAX_THICKNESS, type ModelColorSource, type ModelMesh } from "../lib/model3d";
+import type { ReliefStamp } from "../lib/reliefClipboard";
 import { cn } from "../utils/cn";
 import ZoneSizeForm from "./ZoneSizeForm";
 import { Section, Segmented, Slider, Toggle, buttonClass, inputClass } from "./ui";
@@ -16,6 +17,10 @@ interface Props {
   reliefMax: number;
   onReliefMaxChange: (v: number) => void;
   onRelief: () => void;
+  /** Relief copié depuis un autre modèle (presse-papiers) */
+  reliefClip: ReliefStamp | null;
+  onCopyRelief: () => void;
+  onPasteRelief: () => void;
   colorSource: ModelColorSource;
   onColorSourceChange: (v: ModelColorSource) => void;
   stats: ModelMesh["stats"];
@@ -37,6 +42,9 @@ export default function ModelPanel({
   reliefMax,
   onReliefMaxChange,
   onRelief,
+  reliefClip,
+  onCopyRelief,
+  onPasteRelief,
   colorSource,
   onColorSourceChange,
   stats,
@@ -118,6 +126,39 @@ export default function ModelPanel({
         </p>
         <p className="mt-2 text-xs text-zinc-500">
           Remplaçable à la main ensuite : le crayon d'épaisseur corrige ce que vous voulez.
+        </p>
+      </Section>
+
+      <Section title="Copier / coller le relief">
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={onCopyRelief}
+            title="Copier le relief entier de ce modèle (Shift+C)"
+            className={cn(buttonClass, "text-xs")}
+          >
+            <Copy className="h-4 w-4" />
+            Copier
+          </button>
+          <button
+            type="button"
+            onClick={onPasteRelief}
+            disabled={!reliefClip}
+            title="Coller le relief copié (Shift+V)"
+            className={cn(buttonClass, "text-xs")}
+          >
+            <ClipboardPaste className="h-4 w-4" />
+            Coller
+          </button>
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+          {reliefClip
+            ? `Presse-papiers : relief de ${reliefClip.width} × ${reliefClip.height}. Ouvrez un autre dessin (galerie, import, nouvelle taille de zone) puis collez-le.`
+            : "Copiez le relief d'un modèle, ouvrez-en un autre, puis collez : le volume arrive avec ses pleins et ses creux."}
+        </p>
+        <p className="mt-1.5 text-xs text-zinc-500">
+          Le relief est centré sur le dessin. Si les deux modèles n'ont pas la même taille, seules
+          les cases communes sont reprises — le reste garde son volume.
         </p>
       </Section>
 
