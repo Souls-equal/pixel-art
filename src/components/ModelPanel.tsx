@@ -1,4 +1,4 @@
-import { Box, ClipboardPaste, Copy, Layers, Palette, Sparkles, TriangleAlert } from "lucide-react";
+import { Box, ClipboardPaste, Copy, Layers, Palette, Plus, Sparkles, TriangleAlert } from "lucide-react";
 import type { ResizeMode } from "../lib/art";
 import { MAX_THICKNESS, type ModelColorSource, type ModelMesh } from "../lib/model3d";
 import type { ReliefStamp } from "../lib/reliefClipboard";
@@ -17,6 +17,10 @@ interface Props {
   reliefMax: number;
   onReliefMaxChange: (v: number) => void;
   onRelief: () => void;
+  /** Décalage global du relief, en px (négatif = amincir) */
+  reliefShift: number;
+  onReliefShiftChange: (v: number) => void;
+  onShiftRelief: () => void;
   /** Relief copié depuis un autre modèle (presse-papiers) */
   reliefClip: ReliefStamp | null;
   onCopyRelief: () => void;
@@ -42,6 +46,9 @@ export default function ModelPanel({
   reliefMax,
   onReliefMaxChange,
   onRelief,
+  reliefShift,
+  onReliefShiftChange,
+  onShiftRelief,
   reliefClip,
   onCopyRelief,
   onPasteRelief,
@@ -126,6 +133,54 @@ export default function ModelPanel({
         </p>
         <p className="mt-2 text-xs text-zinc-500">
           Remplaçable à la main ensuite : le crayon d'épaisseur corrige ce que vous voulez.
+        </p>
+      </Section>
+
+      <Section title="Rajouter x px partout">
+        <Slider
+          label="Décalage"
+          display={`${reliefShift > 0 ? "+" : reliefShift < 0 ? "−" : ""}${Math.abs(reliefShift)} px`}
+          min={-MAX_THICKNESS}
+          max={MAX_THICKNESS}
+          value={reliefShift}
+          onChange={onReliefShiftChange}
+        />
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => onReliefShiftChange(Math.max(-MAX_THICKNESS, reliefShift - 1))}
+            title="Un cran en moins"
+            className={cn(buttonClass, "px-1 py-1 text-xs tabular-nums")}
+          >
+            −1
+          </button>
+          <button
+            type="button"
+            onClick={() => onReliefShiftChange(Math.min(MAX_THICKNESS, reliefShift + 1))}
+            title="Un cran en plus"
+            className={cn(buttonClass, "px-1 py-1 text-xs tabular-nums")}
+          >
+            +1
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onShiftRelief}
+          disabled={reliefShift === 0}
+          className="mt-1.5 flex w-full items-center justify-center gap-2 rounded-lg bg-lime-400 px-3 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-lime-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-lime-400"
+        >
+          <Plus className="h-4 w-4" strokeWidth={2.5} />
+          {reliefShift === 0
+            ? "Choisissez un décalage"
+            : `Rajouter ${reliefShift > 0 ? "+" : "−"}${Math.abs(reliefShift)} px partout`}
+        </button>
+        <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+          Gonfle (positif) ou amincit (négatif) <strong>tout le relief</strong> d'un coup, sans
+          toucher au dessin : chaque pixel coloré gagne ou perd le même nombre de pixels
+          d'épaisseur. Les épaisseurs restent entre 0 (plat) et {MAX_THICKNESS} px.
+        </p>
+        <p className="mt-1.5 text-xs text-zinc-500">
+          Le décalage reste affiché : recliquez pour en rajouter encore. Ctrl+Z annule en une fois.
         </p>
       </Section>
 

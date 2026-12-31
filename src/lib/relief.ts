@@ -127,3 +127,37 @@ export function autoThickness(doc: Snapshot, options: ReliefOptions = {}): Thick
   }
   return out;
 }
+
+/**
+ * « Rajouter x partout » : décale l'épaisseur de toutes les cases du modèle du
+ * même nombre de pixels — positif pour gonfler, négatif pour amincir.
+ *
+ * - les valeurs sont bornées entre 0 (plat) et `max` (16 px par défaut) ;
+ * - `mask` limite l'opération aux cases qui comptent (les pixels colorés) :
+ *   les cases vides du dessin restent à plat.
+ */
+export function offsetThickness(
+  thickness: Thickness,
+  delta: number,
+  options: { max?: number; mask?: ArrayLike<number> | null } = {}
+): { thickness: Thickness; changed: number; clamped: number } {
+  const max = options.max ?? MAX_THICKNESS;
+  const mask = options.mask ?? null;
+  const step = Math.round(delta);
+  const next = thickness.slice() as Thickness;
+  let changed = 0;
+  let clamped = 0;
+  if (step === 0) return { thickness: next, changed, clamped };
+  for (let i = 0; i < next.length; i++) {
+    if (mask && !mask[i]) continue;
+    const before = next[i];
+    const raw = before + step;
+    // Case déjà à une limite : on la compte comme bloquée, sans la toucher
+    if (raw < 0 || raw > max) clamped++;
+    const after = Math.min(max, Math.max(0, raw));
+    if (after === before) continue;
+    next[i] = after;
+    changed++;
+  }
+  return { thickness: next, changed, clamped };
+}
