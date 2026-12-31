@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, FileBox, FolderOpen, Library, Save, Trash2, X } from "lucide-react";
+import { Download, FileBox, FolderOpen, Library, Pencil, Save, Trash2, X } from "lucide-react";
 import { exportPng, type Snapshot } from "../lib/art";
 import { autoThickness } from "../lib/relief";
 import { buildModel, encodeGlb, type Thickness } from "../lib/model3d";
@@ -20,8 +20,19 @@ interface Props {
   current: Snapshot;
   currentThickness: Thickness;
   notify: (text: string, error?: boolean) => void;
+  /** Ouvre une copie : rien n'est réécrit dans la galerie */
   onOpen: (artwork: Artwork) => void;
+  /** Ouvre pour modifier : les changements sont enregistrés dans la création */
+  onEdit: (artwork: Artwork) => void;
+  /** Identifiant de la création en cours de modification */
+  editingId: string | null;
+  /** Nom de la création en cours de modification */
+  editingLabel: string | null;
   onClose: () => void;
+  onRename: (artwork: Artwork) => void;
+  onDelete: (id: string) => void;
+  /** Une nouvelle création vient d'être enregistrée (la copie est détachée) */
+  onSavedNew: () => void;
 }
 
 const PREVIEW = 104;
@@ -50,7 +61,13 @@ export default function LibraryDialog({
   currentThickness,
   notify,
   onOpen,
+  onEdit,
+  editingId,
+  editingLabel,
   onClose,
+  onRename,
+  onDelete,
+  onSavedNew,
 }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [items, setItems] = useState<Artwork[] | null>(null);
@@ -78,8 +95,9 @@ export default function LibraryDialog({
     await saveArtwork(art);
     setItems((prev) => [art, ...(prev ?? []).filter((a) => a.id !== art.id)]);
     setBusy(false);
-    notify(`« ${art.name} » enregistré`);
+    notify(`« ${art.name} » enregistré comme nouvelle création`);
     setName(`Création ${(items?.length ?? 0) + 2}`);
+    onSavedNew();
   };
 
   const rename = async (art: Artwork, value: string) => {
@@ -87,12 +105,14 @@ export default function LibraryDialog({
     const next: Artwork = { ...art, name: clean };
     setItems((prev) => (prev ?? []).map((a) => (a.id === art.id ? next : a)));
     await saveArtwork(next);
+    onRename(next);
   };
 
   const remove = async (art: Artwork) => {
     if (!window.confirm(`Supprimer « ${art.name} » ? Cette action est définitive.`)) return;
     await deleteArtwork(art.id);
     setItems((prev) => (prev ?? []).filter((a) => a.id !== art.id));
+    onDelete(art.id);
     notify("Création supprimée");
   };
 
@@ -133,8 +153,13 @@ export default function LibraryDialog({
         <div className="flex items-center gap-3 border-b border-zinc-800 px-5 py-3">
           <Library className="h-5 w-5 shrink-0 text-lime-400" />
           <div className="min-w-0">
-            <h2 id="library-title" className="font-semibold">
+            <h2 id="library-title" className="flex items-center gap-2 font-semibold">
               Mes créations
+              {editingLabel !== null && (
+                <span className="rounded-full bg-lime-400/15 px-2 py-0.5 text-[11px] font-semibold text-lime-300 ring-1 ring-lime-400/40">
+                  modification : {editingLabel}
+                </span>
+              )}
             </h2>
             <p className="text-xs text-zinc-400">
               {items === null
@@ -173,10 +198,14 @@ export default function LibraryDialog({
             className="mt-4 flex items-center gap-2 rounded-lg bg-lime-400 px-3 py-2 text-sm font-bold text-zinc-950 transition-colors hover:bg-lime-300 disabled:opacity-50"
           >
             <Save className="h-4 w-4" strokeWidth={2.5} />
-            Enregistrer la création actuelle
+            {editingLabel === null
+              ? "Enregistrer la création actuelle"
+              : "Enregistrer comme nouvelle création"}
           </button>
           <p className="mt-4 text-xs text-zinc-500">
-            Le pixel art et son modèle 3D (épaisseurs) sont conservés ensemble.
+            {editingLabel === null
+              ? "Le pixel art et son modèle 3D (épaisseurs) sont conservés ensemble."
+              : "Vous modifiez une création : « Modifier » l'enregistre directement, ce bouton en crée une nouvelle."}
           </p>
         </div>
 
@@ -235,16 +264,33 @@ export default function LibraryDialog({
                     "mt-2 w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-zinc-100 outline-none hover:border-zinc-700 focus:border-lime-400"
                   )}
                 />
-                <p className="px-1 text-[11px] tabular-nums text-zinc-500">
+                <p className="flex flex-wrap items-center gap-1 px-1 text-[11px] tabular-nums text-zinc-500">
                   {art.width} × {art.height} px · {dateLabel(art.updatedAt)}
+                  {editingId === art.id && (
+                    <span className="rounded bg-lime-400/15 px-1 font-semibold text-lime-300">
+                      en modification
+                    </span>
+                  )}
                 </p>
 
                 <div className="mt-2 grid grid-cols-2 gap-1">
                   <button
                     type="button"
+                    onClick={() => onEdit(art)}
+                    className={cn(
+                      buttonClass,
+                      "gap-1 bg-lime-400 text-xs text-zinc-950 hover:bg-lime-300"
+                    )}
+                    title="Modifier cette création : les changements y sont enregistrés directement"
+                  >
+                    <Pencil className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    Modifier
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => onOpen(art)}
                     className={cn(buttonClass, "gap-1 text-xs")}
-                    title="Ouvrir dans l'éditeur (pixel art + modèle 3D)"
+                    title="Ouvrir une copie dans l'éditeur (la création reste intacte)"
                   >
                     <FolderOpen className="h-3.5 w-3.5" />
                     Ouvrir

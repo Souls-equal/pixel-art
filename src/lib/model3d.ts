@@ -8,11 +8,34 @@ export const MAX_THICKNESS = 16;
 /** Au-delà, le maillage devient trop lourd pour l'aperçu */
 export const MAX_BOXES = 20000;
 
-/** Une valeur par pixel : 0 = plat, n = bloc de n pixels d'épaisseur */
+/** Une valeur par pixel : 0 = aucun volume, n = bloc de n pixels d'épaisseur */
 export type Thickness = Uint8Array<ArrayBuffer>;
 
-export const emptyThickness = (width: number, height: number): Thickness =>
-  new Uint8Array(width * height);
+/** Épaisseur minimale d'un pixel coloré : le modèle n'est jamais « plat » */
+export const MIN_THICKNESS = 1;
+/** Valeur d'un pixel qui n'a pas encore d'épaisseur : 1 px partout */
+export const DEFAULT_THICKNESS = 1;
+
+/** Carte d'épaisseur neuve : tout le modèle à 1 px */
+export const defaultThickness = (width: number, height: number): Thickness =>
+  new Uint8Array(width * height).fill(DEFAULT_THICKNESS);
+
+/** Alias historique */
+export const emptyThickness = defaultThickness;
+
+/**
+ * Carte d'épaisseur utilisable pour un dessin : celle fournie si elle est
+ * complète et qu'elle a du volume, sinon un modèle neuf à 1 px partout
+ * (les anciens dessins entièrement plats reprennent donc du volume).
+ */
+export function normalizeThickness(
+  source: Thickness | null | undefined,
+  width: number,
+  height: number
+): Thickness {
+  if (source && source.length === width * height && source.some((t) => t > 0)) return source;
+  return defaultThickness(width, height);
+}
 
 export function sameThickness(a: Thickness, b: Thickness): boolean {
   if (a === b) return true;
@@ -30,7 +53,7 @@ export function resizeThickness(
   nextHeight: number,
   mode: "crop" | "scale"
 ): Thickness {
-  const next = emptyThickness(nextWidth, nextHeight);
+  const next = defaultThickness(nextWidth, nextHeight);
   const ox = Math.floor((nextWidth - width) / 2);
   const oy = Math.floor((nextHeight - height) / 2);
   for (let y = 0; y < nextHeight; y++) {

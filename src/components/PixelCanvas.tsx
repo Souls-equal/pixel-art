@@ -221,7 +221,7 @@ export default function PixelCanvas({
         >
           {thickness[insideHover.y * width + insideHover.x] > 0
             ? `ép. ${thickness[insideHover.y * width + insideHover.x]}`
-            : "plat"}
+            : "1 px"}
         </div>
       )}
 
