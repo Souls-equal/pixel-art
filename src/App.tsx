@@ -31,6 +31,8 @@ import {
   clamp,
   exportPng,
   floodFill,
+  countValue,
+  replaceValue,
   hexToPixel,
   paint,
   pixelToHex,
@@ -76,6 +78,7 @@ const SHORTCUTS: Record<string, Tool> = {
   e: "eraser",
   g: "fill",
   i: "picker",
+  c: "replace",
   l: "line",
   r: "rectangle",
   o: "circle",
@@ -338,6 +341,35 @@ export default function App() {
         left: s.scrollLeft,
         top: s.scrollTop,
       };
+      return;
+    }
+    if (tool === "replace") {
+      // Hors de la toile : rien à remplacer (un clic au bord ne doit pas viser le fond)
+      if (x < 0 || y < 0 || x >= current.width || y >= current.height) return;
+      const erase = e.button === 2;
+      const onThickness = layer === "thickness";
+      const map = onThickness ? thicknessRef.current : current.pixels;
+      const from = map[y * current.width + x] ?? 0;
+      const to = erase ? 0 : onThickness ? brushThickness : hexToPixel(color);
+      const next = replaceValue(map, from, to);
+      if (next === map) {
+        notify(
+          from === to
+            ? "Ces cases ont déjà cette valeur"
+            : "Aucune case de cette valeur dans le dessin",
+          true
+        );
+        return;
+      }
+      const count = countValue(map, from);
+      if (onThickness) {
+        record(scene());
+        showThickness(next as Thickness);
+      } else {
+        if (!erase) rememberColor();
+        commit({ ...current, pixels: next as typeof current.pixels });
+      }
+      notify(`${count} case${count > 1 ? "s" : ""} remplacée${count > 1 ? "s" : ""}`);
       return;
     }
     if (tool === "picker" || e.altKey) {

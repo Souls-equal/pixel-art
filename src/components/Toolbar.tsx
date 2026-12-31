@@ -8,6 +8,7 @@ import {
   Pencil,
   Pipette,
   Redo2,
+  Replace,
   Slash,
   Square,
   SquareDashed,
@@ -34,11 +35,24 @@ interface ToolbarProps {
   onClear: () => void;
 }
 
-const TOOLS: Array<{ id: Tool; label: string; shortcut: string; icon: LucideIcon }> = [
+const TOOLS: Array<{
+  id: Tool;
+  label: string;
+  shortcut: string;
+  icon: LucideIcon;
+  hint?: string;
+}> = [
   { id: "pencil", label: "Crayon", shortcut: "B", icon: Pencil },
   { id: "eraser", label: "Gomme", shortcut: "E", icon: Eraser },
   { id: "fill", label: "Pot", shortcut: "G", icon: PaintBucket },
   { id: "picker", label: "Pipette", shortcut: "I", icon: Pipette },
+  {
+    id: "replace",
+    label: "Remplacer",
+    shortcut: "C",
+    icon: Replace,
+    hint: "Remplacer (C) — cliquez une case : toutes les cases de cette couleur prennent la couleur du pinceau. Clic droit : elles deviennent transparentes.",
+  },
   { id: "line", label: "Ligne", shortcut: "L", icon: Slash },
   { id: "rectangle", label: "Rectangle", shortcut: "R", icon: Square },
   { id: "circle", label: "Ellipse", shortcut: "O", icon: Circle },
@@ -97,7 +111,7 @@ export default function Toolbar(props: ToolbarProps) {
           key={t.id}
           icon={t.icon}
           label={t.label}
-          title={`${t.label} (${t.shortcut})`}
+          title={t.hint ?? `${t.label} (${t.shortcut})`}
           selected={tool === t.id}
           onClick={() => props.onToolChange(t.id)}
         />

@@ -10,6 +10,7 @@ export type Tool =
   | "line"
   | "rectangle"
   | "circle"
+  | "replace"
   | "pan";
 
 /**
@@ -343,6 +344,30 @@ export function traceShape(
 }
 
 /** Pot de peinture */
+/**
+ * Remplace partout une valeur exacte par une autre (couleur ou épaisseur).
+ * Renvoie la carte d'origine — donc sans copie — si rien ne change.
+ */
+export function replaceValue<T extends Paintable>(map: T, from: number, to: number): T {
+  if (from === to) return map;
+  const next = map.slice() as Paintable;
+  let hits = 0;
+  for (let i = 0; i < next.length; i++) {
+    if (next[i] === from) {
+      next[i] = to;
+      hits++;
+    }
+  }
+  return hits === 0 ? map : (next as T);
+}
+
+/** Nombre de cases d'une valeur exacte */
+export function countValue(map: Paintable, value: number): number {
+  let n = 0;
+  for (let i = 0; i < map.length; i++) if (map[i] === value) n++;
+  return n;
+}
+
 export function floodFill<T extends Paintable>(
   pixels: T,
   w: number,
