@@ -361,6 +361,64 @@ export function replaceValue<T extends Paintable>(map: T, from: number, to: numb
   return hits === 0 ? map : (next as T);
 }
 
+/**
+ * Écart maximal par canal entre deux couleurs (0 → 255).
+ * Le transparent (0) est une couleur à part : il ne « ressemble » à rien.
+ */
+export function colorDistance(a: number, b: number): number {
+  if (a === b) return 0;
+  if (a === 0 || b === 0) return 255;
+  const dr = Math.abs((a & 255) - (b & 255));
+  const dg = Math.abs(((a >> 8) & 255) - ((b >> 8) & 255));
+  const db = Math.abs(((a >> 16) & 255) - ((b >> 16) & 255));
+  return Math.max(dr, dg, db);
+}
+
+/** Cases dont la couleur est proche de `reference` (tolérance = écart par canal) */
+export function similarColorMask(
+  pixels: Pixels,
+  reference: number,
+  tolerance: number
+): { mask: Uint8Array; count: number } {
+  const tol = Math.max(0, Math.round(tolerance));
+  const mask = new Uint8Array(pixels.length);
+  let count = 0;
+  for (let i = 0; i < pixels.length; i++) {
+    if (colorDistance(pixels[i], reference) <= tol) {
+      mask[i] = 1;
+      count++;
+    }
+  }
+  return { mask, count };
+}
+
+/**
+ * Remplace toutes les cases dont la couleur ressemble à `reference`.
+ * Renvoie la carte d'origine — donc sans copie — si aucune case ne correspond.
+ */
+export function replaceSimilarColors(
+  pixels: Pixels,
+  reference: number,
+  to: number,
+  tolerance: number
+): { pixels: Pixels; count: number } {
+  const tol = Math.max(0, Math.round(tolerance));
+  let count = 0;
+  let change = false;
+  for (let i = 0; i < pixels.length; i++) {
+    if (colorDistance(pixels[i], reference) > tol) continue;
+    count++;
+    if (pixels[i] !== to) change = true;
+  }
+  // Aucune case ne change vraiment : pas de copie, pas d'entrée d'historique
+  if (!change) return { pixels, count };
+  const next = pixels.slice() as Pixels;
+  for (let i = 0; i < next.length; i++) {
+    if (colorDistance(next[i], reference) <= tol) next[i] = to;
+  }
+  return { pixels: next, count };
+}
+
 /** Nombre de cases d'une valeur exacte */
 export function countValue(map: Paintable, value: number): number {
   let n = 0;

@@ -16,6 +16,11 @@ interface PixelCanvasProps {
   pan: boolean;
   /** Couche d'épaisseur (mode 3D) : les pixels plats sont assombris */
   thickness?: Thickness | null;
+  /** Cases à mettre en évidence (aperçu de l'outil Remplacer) */
+  highlight?: Uint8Array | null;
+  /** Bulle affichée à côté du curseur */
+  note?: string | null;
+  onHover?: (cell: { x: number; y: number } | null) => void;
   onDown: (x: number, y: number, e: React.PointerEvent) => void;
   onMove: (x: number, y: number, e: React.PointerEvent) => void;
   onUp: (cancelled: boolean) => void;
@@ -39,6 +44,9 @@ export default function PixelCanvas({
   brush,
   pan,
   thickness,
+  highlight = null,
+  note = null,
+  onHover,
   onDown,
   onMove,
   onUp,
@@ -47,6 +55,8 @@ export default function PixelCanvas({
   const drawRef = useRef<HTMLCanvasElement | null>(null);
   const veilRef = useRef<HTMLCanvasElement | null>(null);
   const veilDataRef = useRef<{ key: string; data: ImageData } | null>(null);
+  const markRef = useRef<HTMLCanvasElement | null>(null);
+  const markDataRef = useRef<{ key: string; data: ImageData } | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
 
   // Le canvas a une résolution de 1 pixel par case ; le CSS l'agrandit
@@ -73,6 +83,28 @@ export default function PixelCanvas({
     }
     ctx.putImageData(veil, 0, 0);
   }, [thickness, pixels, width, height]);
+
+  // Aperçu de l'outil Remplacer : les cases concernées passent en vert
+  useLayoutEffect(() => {
+    const canvas = markRef.current;
+    if (!canvas || !highlight) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const key = `${width}x${height}`;
+    if (markDataRef.current?.key !== key) {
+      markDataRef.current = { key, data: new ImageData(width, height) };
+    }
+    const mark = markDataRef.current.data;
+    mark.data.fill(0);
+    for (let i = 0; i < highlight.length; i++) {
+      if (!highlight[i]) continue;
+      mark.data[i * 4] = 163;
+      mark.data[i * 4 + 1] = 230;
+      mark.data[i * 4 + 2] = 53;
+      mark.data[i * 4 + 3] = 120;
+    }
+    ctx.putImageData(mark, 0, 0);
+  }, [highlight, width, height]);
 
   const cellAt = (e: React.PointerEvent) => {
     const r = drawRef.current!.getBoundingClientRect();
@@ -122,14 +154,30 @@ export default function PixelCanvas({
         }}
         onPointerMove={(e) => {
           const { x, y } = cellAt(e);
-          if (e.pointerType !== "touch" && (hover?.x !== x || hover?.y !== y)) setHover({ x, y });
+          if (e.pointerType !== "touch" && (hover?.x !== x || hover?.y !== y)) {
+            setHover({ x, y });
+            onHover?.({ x, y });
+          }
           onMove(x, y, e);
         }}
         onPointerUp={() => onUp(false)}
         onPointerCancel={() => onUp(true)}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={() => {
+          setHover(null);
+          onHover?.(null);
+        }}
         onContextMenu={(e) => e.preventDefault()}
       />
+
+      {highlight && (
+        <canvas
+          ref={markRef}
+          width={width}
+          height={height}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        />
+      )}
 
       {thickness && (
         <canvas
@@ -139,6 +187,18 @@ export default function PixelCanvas({
           aria-hidden
           className="pointer-events-none absolute inset-0 h-full w-full"
         />
+      )}
+
+      {note && hover && (
+        <div
+          className="pointer-events-none absolute whitespace-nowrap rounded bg-zinc-950/90 px-1 py-0.5 text-[10px] font-semibold tabular-nums text-lime-300 ring-1 ring-zinc-700"
+          style={{
+            left: Math.min(hover.x * zoom + zoom, width * zoom - 96),
+            top: Math.max(0, hover.y * zoom - 16),
+          }}
+        >
+          {note}
+        </div>
       )}
 
       {thickness && hover && zoom >= 2 && (
