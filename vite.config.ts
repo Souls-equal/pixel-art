@@ -10,6 +10,9 @@ const __dirname = path.dirname(__filename);
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Chemins relatifs : fonctionne aussi bien à la racine d'un domaine
+  // que dans un sous-dossier (ex. https://user.github.io/pixel-art/)
+  base: "./",
   plugins: [react(), tailwindcss(), viteSingleFile()],
   resolve: {
     alias: {
