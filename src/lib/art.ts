@@ -493,6 +493,8 @@ export function floodFill<T extends Paintable>(
   y: number,
   value: number
 ): T {
+  // Départ hors de la toile (clic sur le fond du workspace) : rien à remplir
+  if (x < 0 || y < 0 || x >= w || y >= h) return pixels;
   const start = y * w + x;
   const source = numbers(pixels);
   const target = source[start];
