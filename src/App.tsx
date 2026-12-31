@@ -13,6 +13,7 @@ import {
   Download,
   Grid3x3,
   ImagePlus,
+  Library,
   Maximize,
   Minus,
   Plus,
@@ -20,6 +21,8 @@ import {
 } from "lucide-react";
 import PixelCanvas from "./components/PixelCanvas";
 import Toolbar from "./components/Toolbar";
+import LibraryDialog from "./components/LibraryDialog";
+import type { Artwork } from "./lib/library";
 import SidePanel from "./components/SidePanel";
 import ImportDialog from "./components/ImportDialog";
 import ModelPreview from "./components/ModelPreview";
@@ -212,6 +215,8 @@ export default function App() {
   const [outlineThickness, setOutlineThickness] = useState(1);
   const [outlineInside, setOutlineInside] = useState(false);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
+  /** Galerie des créations enregistrées */
+  const [libraryOpen, setLibraryOpen] = useState(false);
   /** Gestionnaire de molette courant : zoom, ou tolérance de l'outil Remplacer */
   const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
 
@@ -615,6 +620,25 @@ export default function App() {
     notify("Modèle remis à plat");
   };
 
+  /** Ouvre une création enregistrée : pixel art + épaisseurs, avec retour possible */
+  const openArtwork = (art: Artwork) => {
+    record(scene());
+    show({
+      width: art.width,
+      height: art.height,
+      pixels: art.pixels.slice() as Snapshot["pixels"],
+    });
+    showThickness(
+      art.thickness && art.thickness.length === art.width * art.height
+        ? (art.thickness.slice() as Thickness)
+        : emptyThickness(art.width, art.height)
+    );
+    setFileName(art.name);
+    setModelName(art.name);
+    setLibraryOpen(false);
+    notify(`« ${art.name} » ouvert — Ctrl+Z pour revenir`);
+  };
+
   /** Volume déduit de la forme et des couleurs : bombé, contour mince, accents saillants */
   const applyRelief = () => {
     if (!docRef.current.pixels.some((p) => p !== 0)) {
@@ -843,6 +867,15 @@ export default function App() {
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
+            onClick={() => setLibraryOpen(true)}
+            title="Mes créations : aperçus, ouverture et téléchargements"
+            className="flex items-center gap-2 rounded-xl bg-zinc-800 px-3.5 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:bg-zinc-700"
+          >
+            <Library className="h-4 w-4" />
+            <span className="max-sm:sr-only">Mes créations</span>
+          </button>
+          <button
+            type="button"
             onClick={chooseFile}
             className="flex items-center gap-2 rounded-xl bg-zinc-800 px-3.5 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:bg-zinc-700"
           >
@@ -1032,6 +1065,16 @@ export default function App() {
           e.target.value = "";
         }}
       />
+
+      {libraryOpen && (
+        <LibraryDialog
+          current={doc}
+          currentThickness={thickness}
+          notify={notify}
+          onOpen={openArtwork}
+          onClose={() => setLibraryOpen(false)}
+        />
+      )}
 
       {importSource && (
         <ImportDialog
