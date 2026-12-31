@@ -32,7 +32,9 @@ import {
   exportPng,
   floodFill,
   countValue,
+  replaceSimilarColors,
   replaceValue,
+  similarColorMask,
   hexToPixel,
   paint,
   pixelToHex,
@@ -202,6 +204,11 @@ export default function App() {
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   /** null = ajusté automatiquement à l'espace disponible */
   const [manualZoom, setManualZoom] = useState<number | null>(null);
+  /** Tolérance de l'outil Remplacer : écart maximal par canal (molette) */
+  const [replaceTolerance, setReplaceTolerance] = useState(0);
+  const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
+  /** Gestionnaire de molette courant : zoom, ou tolérance de l'outil Remplacer */
+  const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
 
   const fit = Math.min((viewport.w - 56) / doc.width, (viewport.h - 56) / doc.height);
   const fitZoom = clamp(fit >= 1 ? Math.floor(fit) : fit, MIN_ZOOM, 48);
@@ -243,6 +250,21 @@ export default function App() {
     anchorRef.current = null;
   }, [zoom]);
 
+  // Molette : zoom (Ctrl/⌘) ou, avec l'outil Remplacer, tolérance de couleur
+  useEffect(() => {
+    wheelRef.current = (e: WheelEvent) => {
+      const zoom = e.ctrlKey || e.metaKey;
+      if (!zoom && tool !== "replace") return;
+      e.preventDefault();
+      if (!zoom) {
+        const step = e.shiftKey ? 16 : 4;
+        setReplaceTolerance((t) => clamp(t + (e.deltaY < 0 ? step : -step), 0, 128));
+        return;
+      }
+      stepZoom(e.deltaY < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
+    };
+  }, [stepZoom, tool]);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -254,9 +276,7 @@ export default function App() {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      stepZoom(e.deltaY < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
+      wheelRef.current(e);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => {
@@ -351,25 +371,45 @@ export default function App() {
       const map = onThickness ? thicknessRef.current : current.pixels;
       const from = map[y * current.width + x] ?? 0;
       const to = erase ? 0 : onThickness ? brushThickness : hexToPixel(color);
-      const next = replaceValue(map, from, to);
-      if (next === map) {
+      if (onThickness) {
+        const next = replaceValue(map, from, to);
+        if (next === map) {
+          notify(
+            from === to
+              ? "Ces cases ont déjà cette valeur"
+              : "Aucune case de cette valeur dans le dessin",
+            true
+          );
+          return;
+        }
+        const count = countValue(map, from);
+        record(scene());
+        showThickness(next as Thickness);
+        notify(`${count} case${count > 1 ? "s" : ""} remplacée${count > 1 ? "s" : ""}`);
+        return;
+      }
+
+      const { pixels: next, count } = replaceSimilarColors(
+        current.pixels,
+        from,
+        to,
+        replaceTolerance
+      );
+      if (next === current.pixels) {
         notify(
           from === to
-            ? "Ces cases ont déjà cette valeur"
-            : "Aucune case de cette valeur dans le dessin",
+            ? "Ces cases ont déjà cette couleur"
+            : "Aucune case de cette couleur dans le dessin",
           true
         );
         return;
       }
-      const count = countValue(map, from);
-      if (onThickness) {
-        record(scene());
-        showThickness(next as Thickness);
-      } else {
-        if (!erase) rememberColor();
-        commit({ ...current, pixels: next as typeof current.pixels });
-      }
-      notify(`${count} case${count > 1 ? "s" : ""} remplacée${count > 1 ? "s" : ""}`);
+      if (!erase) rememberColor();
+      commit({ ...current, pixels: next });
+      notify(
+        `${count} case${count > 1 ? "s" : ""} remplacée${count > 1 ? "s" : ""}` +
+          (replaceTolerance > 0 ? ` (tolérance ${replaceTolerance})` : "")
+      );
       return;
     }
     if (tool === "picker" || e.altKey) {
@@ -711,6 +751,28 @@ export default function App() {
   );
   const modelStats = mesh?.stats ?? { boxes: 0, triangles: 0, truncated: false, maxThickness: 0 };
 
+  /* ---------------- Aperçu de l'outil Remplacer ---------------- */
+
+  const replacePreview = useMemo(() => {
+    if (tool !== "replace" || mode !== "2d" || !hoverCell) return null;
+    const { width, height, pixels } = doc;
+    if (hoverCell.x < 0 || hoverCell.y < 0 || hoverCell.x >= width || hoverCell.y >= height) {
+      return null;
+    }
+    // Au-delà de 512 × 512, l'aperçu coûterait plus qu'il n'apporte
+    if (width * height > 512 * 512) return null;
+    const reference = pixels[hoverCell.y * width + hoverCell.x] ?? 0;
+    const { mask, count } = similarColorMask(pixels, reference, replaceTolerance);
+    return { mask, count };
+  }, [tool, mode, hoverCell, doc, replaceTolerance]);
+
+  const replaceNote =
+    tool === "replace" && hoverCell
+      ? replacePreview
+        ? `${replacePreview.count} case${replacePreview.count > 1 ? "s" : ""} · tol. ${replaceTolerance}`
+        : `tol. ${replaceTolerance}`
+      : null;
+
   /* ---------------- Rendu ---------------- */
 
   const chooseFile = () => fileInputRef.current?.click();
@@ -782,6 +844,7 @@ export default function App() {
             onToggleMirror={() => setMirror((v) => !v)}
             showGrid={showGrid}
             onToggleGrid={() => setShowGrid((v) => !v)}
+            tolerance={replaceTolerance}
             canUndo={history.past.length > 0}
             canRedo={history.future.length > 0}
             onUndo={undo}
@@ -804,6 +867,9 @@ export default function App() {
                   brush={tool === "fill" || tool === "picker" ? 1 : brush}
                   pan={tool === "pan"}
                   thickness={mode === "3d" ? thickness : null}
+                  highlight={replacePreview?.mask ?? null}
+                  note={replaceNote}
+                  onHover={setHoverCell}
                   onDown={handleDown}
                   onMove={handleMove}
                   onUp={handleUp}

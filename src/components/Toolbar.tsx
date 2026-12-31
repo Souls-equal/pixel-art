@@ -28,6 +28,8 @@ interface ToolbarProps {
   onToggleMirror: () => void;
   showGrid: boolean;
   onToggleGrid: () => void;
+  /** Tolérance de l'outil Remplacer, affichée sur le bouton */
+  tolerance: number;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -51,7 +53,7 @@ const TOOLS: Array<{
     label: "Remplacer",
     shortcut: "C",
     icon: Replace,
-    hint: "Remplacer (C) — cliquez une case : toutes les cases de cette couleur prennent la couleur du pinceau. Clic droit : elles deviennent transparentes.",
+    hint: "Remplacer (C) — cliquez une case : toutes les cases de cette couleur prennent la couleur du pinceau. Molette : tolérance (couleurs presque identiques). Clic droit : elles deviennent transparentes.",
   },
   { id: "line", label: "Ligne", shortcut: "L", icon: Slash },
   { id: "rectangle", label: "Rectangle", shortcut: "R", icon: Square },
@@ -63,6 +65,7 @@ function ToolButton({
   icon: Icon,
   label,
   title,
+  badge,
   selected,
   pressed,
   disabled,
@@ -71,6 +74,7 @@ function ToolButton({
   icon: LucideIcon;
   label: string;
   title: string;
+  badge?: number | null;
   selected?: boolean;
   pressed?: boolean;
   disabled?: boolean;
@@ -90,7 +94,14 @@ function ToolButton({
         "disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
       )}
     >
-      <Icon className="h-5 w-5" />
+      <span className="relative">
+        <Icon className="h-5 w-5" />
+        {badge ? (
+          <span className="absolute -right-2.5 -top-1.5 rounded bg-lime-400 px-1 text-[9px] font-bold leading-tight text-zinc-950">
+            {badge}
+          </span>
+        ) : null}
+      </span>
       <span className="text-[11px] font-medium leading-none">{label}</span>
     </button>
   );
@@ -112,6 +123,7 @@ export default function Toolbar(props: ToolbarProps) {
           icon={t.icon}
           label={t.label}
           title={t.hint ?? `${t.label} (${t.shortcut})`}
+          badge={t.id === "replace" ? props.tolerance : null}
           selected={tool === t.id}
           onClick={() => props.onToolChange(t.id)}
         />

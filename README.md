@@ -32,6 +32,12 @@ droit : elles deviennent transparentes, de quoi retirer une couleur du dessin
 entier. En mode 3D, le même outil remplace une épaisseur par l'épaisseur
 courante.
 
+Les couleurs presque identiques (dégradés, anti-aliasing, bruit JPEG) sont
+attrapées par la **tolérance** : molette de la souris sur la toile pour
+l'augmenter ou la diminuer (Shift pour aller plus vite, 0 → 128 d'écart maximal
+par canal). Les cases concernées s'allument en vert au survol, avant le clic, et
+la valeur courante s'affiche sur le bouton de l'outil.
+
 **Modèle 3D** : à partir du dessin, on extrude des pixels pour obtenir un item
 en volume (pack de textures, items Minecraft, props…).
 
