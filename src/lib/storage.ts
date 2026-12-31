@@ -10,6 +10,9 @@ export interface SavedDrawing extends Snapshot {
 
 const DB_NAME = "pixel-studio";
 const STORE = "drawings";
+/** Créations enregistrées dans la galerie */
+const ARTWORKS = "artworks";
+const DB_VERSION = 2;
 const KEY = "current";
 const LEGACY_KEY = "pixel-studio-drawing";
 const COLORS_KEY = "pixel-studio-colors";
@@ -18,12 +21,23 @@ let connection: Promise<IDBDatabase> | null = null;
 
 function connect(): Promise<IDBDatabase> {
   connection ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      if (!db.objectStoreNames.contains(ARTWORKS)) {
+        db.createObjectStore(ARTWORKS, { keyPath: "id" });
+      }
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
   return connection;
+}
+
+/** Base ouverte une seule fois pour le dessin courant et la galerie */
+export function openDatabase(): Promise<IDBDatabase> {
+  return connect();
 }
 
 /** Dessin enregistré par la première version (grille carrée, couleurs en texte) */

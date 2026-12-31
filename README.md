@@ -85,6 +85,26 @@ L'aperçu 3D se tourne à la souris (glisser), se zoome à la molette et se rece
 au double-clic. L'épaisseur est enregistrée avec le dessin et suit l'historique
 (Annuler / Rétablir).
 
+## Galerie des créations
+
+Bouton **Mes créations** dans l'en-tête : chaque dessin enregistré apparaît avec
+deux aperçus (pixel art et volume 3D), son nom (modifiable sur place), sa taille
+et sa date.
+
+- **Ouvrir** (ou un clic sur un aperçu) recharge le pixel art **et** ses
+  épaisseurs, donc le modèle 3D tel qu'il était ; Ctrl+Z revient au dessin
+  précédent.
+- **PNG** et **.glb** téléchargent directement depuis la galerie ; un dessin
+  sans volume est bombé automatiquement pour l'export `.glb`.
+- **Suppr.** efface définitivement (avec confirmation).
+
+Tout est stocké dans IndexedDB (`pixel-studio` → `artworks`) : les tableaux de
+pixels et d'épaisseurs y sont gardés tels quels, sans encodage, et une toile de
+512 × 512 tient sans problème. Le dessin en cours continue d'être sauvegardé
+automatiquement en parallèle.
+
+![Aperçus 3D de la galerie](docs/galerie-apercus.png)
+
 ## Import : réduire sans dégradé
 
 L'import d'image garde des pixels **nets** : en mode « Bloc », chaque pixel du
