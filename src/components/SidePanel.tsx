@@ -123,8 +123,9 @@ export default function SidePanel(props: SidePanelProps) {
           Choisir une image
         </button>
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-          Vous réglez le cadrage, les couleurs et le style avant de valider. Glisser-déposer et
-          Ctrl+V fonctionnent aussi.
+          Vous choisissez la partie de l'image à garder, puis sa taille de rendu, les couleurs et le
+          style — tout s'affiche en direct avant validation. Glisser-déposer et Ctrl+V fonctionnent
+          aussi.
         </p>
       </Section>
 

@@ -7,7 +7,19 @@ import { hexToRgb, packRgb, type Pixels } from "./art";
 export type FitMode = "contain" | "cover" | "stretch";
 export type ColorMode = "all" | "reduce" | "palette";
 
+/** Partie de l'image source à importer, exprimée en fractions (0 → 1) */
+export interface ImportCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export const FULL_CROP: ImportCrop = { x: 0, y: 0, w: 1, h: 1 };
+
 export interface ImportGeometry {
+  /** Sélection dans l'image source ; `null` = image entière */
+  crop: ImportCrop | null;
   fit: FitMode;
   /** Facteur appliqué après l'ajustement */
   zoom: number;
@@ -36,6 +48,7 @@ export interface ImportColors {
 }
 
 export const DEFAULT_GEOMETRY: ImportGeometry = {
+  crop: null,
   fit: "contain",
   zoom: 1,
   offsetX: 0,
@@ -111,6 +124,25 @@ export interface Sampled {
   data: Uint8ClampedArray;
 }
 
+/** Dimensions de la sélection, en pixels de l'image source (rotation comprise) */
+export function cropToSourceSize(src: ImportSource, crop: ImportCrop, turns = 0) {
+  const width = Math.max(1, Math.round(crop.w * src.width));
+  const height = Math.max(1, Math.round(crop.h * src.height));
+  return turns % 2 === 1 ? { width: height, height: width } : { width, height };
+}
+
+/** Garde une sélection dans l'image et au-dessus d'une taille minimale */
+export function normalizeCrop(crop: ImportCrop, min = 0.01): ImportCrop {
+  const w = Math.min(1, Math.max(min, crop.w));
+  const h = Math.min(1, Math.max(min, crop.h));
+  return {
+    x: Math.min(1 - w, Math.max(0, crop.x)),
+    y: Math.min(1 - h, Math.max(0, crop.y)),
+    w,
+    h,
+  };
+}
+
 export function sampleImage(
   src: ImportSource,
   g: ImportGeometry,
@@ -124,9 +156,14 @@ export function sampleImage(
   canvas.height = rows;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 
+  // La sélection remplace l'image : tout le reste du cadrage s'applique à l'intérieur
+  const crop = g.crop ?? FULL_CROP;
+  const cropW = Math.max(1, crop.w * src.width);
+  const cropH = Math.max(1, crop.h * src.height);
+
   const sideways = g.turns % 2 === 1;
-  const iw = sideways ? src.height : src.width;
-  const ih = sideways ? src.width : src.height;
+  const iw = sideways ? cropH : cropW;
+  const ih = sideways ? cropW : cropH;
   let kx = width / iw;
   let ky = height / ih;
   if (g.fit === "contain") kx = ky = Math.min(kx, ky);
@@ -153,7 +190,17 @@ export function sampleImage(
   ctx.translate(left + boxW / 2, top + boxH / 2);
   ctx.scale(g.flipX ? -1 : 1, g.flipY ? -1 : 1);
   ctx.rotate((g.turns * Math.PI) / 2);
-  ctx.drawImage(level, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.drawImage(
+    level,
+    crop.x * level.width,
+    crop.y * level.height,
+    Math.max(0.5, crop.w * level.width),
+    Math.max(0.5, crop.h * level.height),
+    -drawW / 2,
+    -drawH / 2,
+    drawW,
+    drawH
+  );
 
   return { cols, rows, data: ctx.getImageData(0, 0, cols, rows).data };
 }
