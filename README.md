@@ -36,6 +36,28 @@ L'aperçu 3D se tourne à la souris (glisser), se zoome à la molette et se rece
 au double-clic. L'épaisseur est enregistrée avec le dessin et suit l'historique
 (Annuler / Rétablir).
 
+## Import : réduire sans dégradé
+
+L'import d'image garde des pixels **nets** : en mode « Bloc », chaque pixel du
+résultat prend la couleur dominante de son carré source (les teintes proches sont
+regroupées pour absorber le bruit d'un JPEG), donc jamais de couleur interpolée.
+Les modes « Voisin » (1 px source = 1 px) et « Douce » (photos) restent
+disponibles.
+
+Pour isoler un élément d'une planche (une épée d'un pack 32 × 32, par exemple) :
+
+1. **Sélectionner** la zone au rectangle.
+2. **Deviner la taille native** : l'app mesure la grille des frontières de couleur
+   et cale le rendu sur la résolution d'origine (ex. 208 px → 32 × 32), en
+   repassant la netteté sur « Bloc ».
+3. Ajuster au besoin : facteur entier (« Réduction entière » — la sélection
+   s'aligne alors sur la grille) ou largeur / hauteur libres.
+
+![Réduction : original, mode Bloc, moyenne](docs/reduction-blocs.png)
+
+De gauche à droite : la sélection d'origine (JPEG de 208 px), le rendu « Bloc »
+en 32 × 32 (net, sans dégradé) et une réduction par moyenne classique (floue).
+
 ## GitHub Pages
 
 Le site est publié automatiquement à chaque push sur `main` par le workflow

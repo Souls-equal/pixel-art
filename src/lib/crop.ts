@@ -92,6 +92,21 @@ export function centerCrop(crop: ImportCrop): ImportCrop {
   return { ...crop, x: (1 - crop.w) / 2, y: (1 - crop.h) / 2 };
 }
 
+/**
+ * Aligne une sélection sur une grille donnée (en fractions de l'image).
+ * Sert à garantir une réduction entière : chaque pixel du résultat couvre
+ * exactement le même nombre de pixels source.
+ */
+export function snapCrop(c: ImportCrop, grid: { x: number; y: number } | null): ImportCrop {
+  if (!grid || grid.x <= 0 || grid.y <= 0) return c;
+  return insideCrop({
+    x: Math.round(c.x / grid.x) * grid.x,
+    y: Math.round(c.y / grid.y) * grid.y,
+    w: Math.max(grid.x, Math.round(c.w / grid.x) * grid.x),
+    h: Math.max(grid.y, Math.round(c.h / grid.y) * grid.y),
+  });
+}
+
 /** Proportions de la sélection (ou de l'image entière), rotation comprise */
 export function cropAspect(src: ImportSource, crop: ImportCrop | null, turns: number) {
   const { width, height } = cropToSourceSize(src, crop ?? FULL_CROP, turns);
