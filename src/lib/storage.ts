@@ -1,4 +1,10 @@
 import { hexToPixel, isValidHex, type Snapshot } from "./art";
+import type { Thickness } from "./model3d";
+
+/** Dessin + carte d'épaisseur du modèle 3D */
+export interface SavedDrawing extends Snapshot {
+  thickness?: Thickness;
+}
 
 /* Le dessin va dans IndexedDB : localStorage est trop petit pour les grandes zones. */
 
@@ -33,22 +39,28 @@ function loadLegacy(): Snapshot | null {
   };
 }
 
-export async function loadDrawing(): Promise<Snapshot | null> {
+export async function loadDrawing(): Promise<SavedDrawing | null> {
   try {
     const db = await connect();
-    const saved = await new Promise<Snapshot | undefined>((resolve, reject) => {
+    const saved = await new Promise<SavedDrawing | undefined>((resolve, reject) => {
       const req = db.transaction(STORE).objectStore(STORE).get(KEY);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
-    if (saved && saved.pixels?.length === saved.width * saved.height) return saved;
+    if (saved && saved.pixels?.length === saved.width * saved.height) {
+      // Une carte d'épaisseur de la mauvaise taille est ignorée
+      if (saved.thickness && saved.thickness.length !== saved.width * saved.height) {
+        delete saved.thickness;
+      }
+      return saved;
+    }
     return loadLegacy();
   } catch {
     return null;
   }
 }
 
-export async function saveDrawing(s: Snapshot): Promise<void> {
+export async function saveDrawing(s: SavedDrawing): Promise<void> {
   try {
     const db = await connect();
     const tx = db.transaction(STORE, "readwrite");

@@ -1,9 +1,29 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, Download, ImagePlus, Maximize, Minus, Plus, TriangleAlert } from "lucide-react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  Box,
+  Check,
+  Download,
+  Grid3x3,
+  ImagePlus,
+  Maximize,
+  Minus,
+  Plus,
+  TriangleAlert,
+} from "lucide-react";
 import PixelCanvas from "./components/PixelCanvas";
 import Toolbar from "./components/Toolbar";
 import SidePanel from "./components/SidePanel";
 import ImportDialog from "./components/ImportDialog";
+import ModelPreview from "./components/ModelPreview";
+import ModelPanel from "./components/ModelPanel";
 import {
   MAX_BRUSH,
   MAX_SIZE,
@@ -25,7 +45,22 @@ import {
   type Tool,
 } from "./lib/art";
 import { loadImportSource, type ImportSource } from "./lib/importImage";
-import { loadCustomColors, loadDrawing, saveCustomColors, saveDrawing } from "./lib/storage";
+import {
+  MAX_THICKNESS,
+  buildModel,
+  emptyThickness,
+  encodeGlb,
+  resizeThickness,
+  sameThickness,
+  type Thickness,
+} from "./lib/model3d";
+import {
+  loadCustomColors,
+  loadDrawing,
+  saveCustomColors,
+  saveDrawing,
+  type SavedDrawing,
+} from "./lib/storage";
 import { cn } from "./utils/cn";
 
 const FIRST_DRAWING: Snapshot = {
@@ -47,35 +82,54 @@ const SHORTCUTS: Record<string, Tool> = {
 
 /* ---------------- Historique ---------------- */
 
+interface Scene {
+  doc: Snapshot;
+  thickness: Thickness;
+}
+
 interface History {
-  past: Snapshot[];
-  future: Snapshot[];
+  past: Scene[];
+  future: Scene[];
 }
 
 const MAX_STEPS = 80;
 const MAX_HISTORY_PIXELS = 50_000_000;
 
 /** Oublie les étapes les plus anciennes quand l'historique devient trop lourd */
-function trimHistory(past: Snapshot[]): Snapshot[] {
+function trimHistory(past: Scene[]): Scene[] {
   let total = 0;
   let from = past.length;
   while (from > 0 && past.length - from < MAX_STEPS) {
-    total += past[from - 1].pixels.length;
+    total += past[from - 1].doc.pixels.length;
     if (total > MAX_HISTORY_PIXELS) break;
     from--;
   }
   return past.slice(from);
 }
 
+/** Calque édité : la couleur du dessin, ou l'épaisseur du modèle 3D */
+type Layer = "color" | "thickness";
+type EditorMode = "2d" | "3d";
+
 /* ---------------- Gestes ---------------- */
 
 type Stroke =
   | { kind: "pan"; x: number; y: number; left: number; top: number }
-  | { kind: "pick" }
-  | { kind: "free"; before: Snapshot; value: number; x: number; y: number }
+  | { kind: "pick"; layer: Layer }
+  | {
+      kind: "free";
+      layer: Layer;
+      before: Snapshot;
+      beforeThickness: Thickness;
+      value: number;
+      x: number;
+      y: number;
+    }
   | {
       kind: "shape";
+      layer: Layer;
       before: Snapshot;
+      beforeThickness: Thickness;
       value: number;
       tool: "line" | "rectangle" | "circle";
       x: number;
@@ -102,6 +156,16 @@ export default function App() {
   const [fileName, setFileName] = useState("pixel-art");
   const [exportBg, setExportBg] = useState<string | null>(null);
 
+  /* ---------------- Modèle 3D ---------------- */
+  const [mode, setMode] = useState<EditorMode>("2d");
+  const [thickness, setThickness] = useState<Thickness>(() =>
+    emptyThickness(FIRST_DRAWING.width, FIRST_DRAWING.height)
+  );
+  /** Épaisseur appliquée par le crayon en mode 3D */
+  const [brushThickness, setBrushThickness] = useState(2);
+  const [cullFaces, setCullFaces] = useState(true);
+  const [modelName, setModelName] = useState("item");
+
   const [importSource, setImportSource] = useState<ImportSource | null>(null);
   const [dragging, setDragging] = useState(false);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
@@ -110,7 +174,13 @@ export default function App() {
 
   /* Le dessin le plus récent, lisible entre deux rendus pendant un geste */
   const docRef = useRef(doc);
+  const thicknessRef = useRef(thickness);
   const strokeRef = useRef<Stroke | null>(null);
+
+  const showThickness = useCallback((next: Thickness) => {
+    thicknessRef.current = next;
+    setThickness(next);
+  }, []);
 
   const notify = useCallback((text: string, error = false) => {
     setToast({ text, error });
@@ -197,26 +267,38 @@ export default function App() {
     setDoc(next);
   }, []);
 
-  const record = (before: Snapshot) =>
+  const scene = (): Scene => ({ doc: docRef.current, thickness: thicknessRef.current });
+
+  const record = (before: Scene) =>
     setHistory((h) => ({ past: trimHistory([...h.past, before]), future: [] }));
 
+  /** Enregistre l'état courant puis affiche un dessin (épaisseur inchangée) */
   const commit = (next: Snapshot) => {
-    record(docRef.current);
+    record(scene());
     show(next);
+  };
+
+  /** Idem, en changeant aussi la carte d'épaisseur */
+  const commitScene = (next: Snapshot, map: Thickness) => {
+    record(scene());
+    show(next);
+    showThickness(map);
   };
 
   const undo = () => {
     const last = history.past[history.past.length - 1];
     if (!last || strokeRef.current) return;
-    setHistory({ past: history.past.slice(0, -1), future: [...history.future, docRef.current] });
-    show(last);
+    setHistory({ past: history.past.slice(0, -1), future: [...history.future, scene()] });
+    show(last.doc);
+    showThickness(last.thickness);
   };
 
   const redo = () => {
     const next = history.future[history.future.length - 1];
     if (!next || strokeRef.current) return;
-    setHistory({ past: [...history.past, docRef.current], future: history.future.slice(0, -1) });
-    show(next);
+    setHistory({ past: [...history.past, scene()], future: history.future.slice(0, -1) });
+    show(next.doc);
+    showThickness(next.thickness);
   };
 
   const rememberColor = () =>
@@ -231,9 +313,17 @@ export default function App() {
     if (p !== 0) setColor(pixelToHex(p));
   };
 
+  const pickThicknessAt = (x: number, y: number) => {
+    const { width, height } = docRef.current;
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const t = thicknessRef.current[y * width + x];
+    if (t > 0) setBrushThickness(Math.min(MAX_THICKNESS, t));
+  };
+
   const handleDown = (x: number, y: number, e: React.PointerEvent) => {
     if (strokeRef.current) return;
     const current = docRef.current;
+    const layer: Layer = mode === "3d" ? "thickness" : "color";
 
     if (tool === "pan" || e.button === 1) {
       const s = scrollRef.current!;
@@ -247,25 +337,42 @@ export default function App() {
       return;
     }
     if (tool === "picker" || e.altKey) {
-      strokeRef.current = { kind: "pick" };
-      pickAt(x, y);
+      strokeRef.current = { kind: "pick", layer };
+      if (layer === "thickness") pickThicknessAt(x, y);
+      else pickAt(x, y);
       return;
     }
 
     const erase = tool === "eraser" || e.button === 2;
-    const value = erase ? 0 : hexToPixel(color);
-    if (!erase) rememberColor();
+    if (!erase && layer === "color") rememberColor();
+    const value = erase ? 0 : layer === "thickness" ? brushThickness : hexToPixel(color);
 
     if (tool === "fill") {
+      if (layer === "thickness") {
+        const map = floodFill(thicknessRef.current, current.width, current.height, x, y, value);
+        if (map !== thicknessRef.current) {
+          record(scene());
+          showThickness(map);
+        }
+        return;
+      }
       const pixels = floodFill(current.pixels, current.width, current.height, x, y, value);
       if (pixels !== current.pixels) commit({ ...current, pixels });
       return;
     }
 
+    const base = {
+      layer,
+      before: current,
+      beforeThickness: thicknessRef.current,
+      value,
+      x,
+      y,
+    };
     strokeRef.current =
       tool === "pencil" || tool === "eraser"
-        ? { kind: "free", before: current, value, x, y }
-        : { kind: "shape", before: current, value, tool, x, y };
+        ? { kind: "free", ...base }
+        : { kind: "shape", tool, ...base };
     handleMove(x, y, e);
   };
 
@@ -278,52 +385,81 @@ export default function App() {
       return;
     }
     if (s.kind === "pick") {
-      pickAt(x, y);
+      if (s.layer === "thickness") pickThicknessAt(x, y);
+      else pickAt(x, y);
       return;
     }
 
     const { width, height } = s.before;
+    const isThickness = s.layer === "thickness";
+
     if (s.kind === "free") {
-      const pixels = paint(
-        docRef.current.pixels, width, height, s.value, brush, mirror,
-        (plot) => traceLine(s.x, s.y, x, y, plot)
-      );
+      const trace = (plot: (px: number, py: number) => void) => traceLine(s.x, s.y, x, y, plot);
+      if (isThickness) {
+        showThickness(paint(thicknessRef.current, width, height, s.value, brush, mirror, trace));
+      } else {
+        const pixels = paint(docRef.current.pixels, width, height, s.value, brush, mirror, trace);
+        show({ width, height, pixels });
+      }
       s.x = x;
       s.y = y;
-      show({ width, height, pixels });
       return;
     }
-    // Formes : toujours repartir du dessin d'avant le geste
-    const thickness = s.tool !== "line" && shapeFilled ? 1 : brush;
-    const pixels = paint(s.before.pixels, width, height, s.value, thickness, mirror, (plot) =>
+
+    // Formes : toujours repartir du calque d'avant le geste
+    const size = s.tool !== "line" && shapeFilled ? 1 : brush;
+    const trace = (plot: (px: number, py: number) => void) =>
       s.tool === "line"
         ? traceLine(s.x, s.y, x, y, plot)
-        : traceShape(s.tool, s.x, s.y, x, y, shapeFilled, width, height, plot)
-    );
-    show({ width, height, pixels });
+        : traceShape(s.tool, s.x, s.y, x, y, shapeFilled, width, height, plot);
+    if (isThickness) {
+      showThickness(paint(s.beforeThickness, width, height, s.value, size, mirror, trace));
+    } else {
+      const pixels = paint(s.before.pixels, width, height, s.value, size, mirror, trace);
+      show({ width, height, pixels });
+    }
   };
 
   const handleUp = (cancelled: boolean) => {
     const s = strokeRef.current;
     strokeRef.current = null;
     if (!s || s.kind === "pan" || s.kind === "pick") return;
+    if (s.layer === "thickness") {
+      if (cancelled) showThickness(s.beforeThickness);
+      else if (!sameThickness(s.beforeThickness, thicknessRef.current)) {
+        record({ doc: s.before, thickness: s.beforeThickness });
+      }
+      return;
+    }
     if (cancelled) show(s.before);
-    else if (!samePixels(s.before.pixels, docRef.current.pixels)) record(s.before);
+    else if (!samePixels(s.before.pixels, docRef.current.pixels)) {
+      record({ doc: s.before, thickness: s.beforeThickness });
+    }
   };
 
   /* ---------------- Actions ---------------- */
 
-  const resizeZone = (width: number, height: number, mode: ResizeMode) => {
+  const resizeZone = (width: number, height: number, resizeMode: ResizeMode) => {
     const current = docRef.current;
     if (current.width === width && current.height === height) return;
-    commit(resizeSnapshot(current, width, height, mode));
+    commitScene(
+      resizeSnapshot(current, width, height, resizeMode),
+      resizeThickness(
+        thicknessRef.current,
+        current.width,
+        current.height,
+        width,
+        height,
+        resizeMode
+      )
+    );
     notify(`Zone de ${width} × ${height} px`);
   };
 
   const clearCanvas = () => {
     const { width, height, pixels } = docRef.current;
-    if (pixels.every((p) => p === 0)) return;
-    commit({ width, height, pixels: new Uint32Array(width * height) });
+    if (pixels.every((p) => p === 0) && !thicknessRef.current.some((t) => t > 0)) return;
+    commitScene({ width, height, pixels: new Uint32Array(width * height) }, emptyThickness(width, height));
     notify("Toile effacée");
   };
 
@@ -345,9 +481,53 @@ export default function App() {
   );
 
   const applyImport = (next: Snapshot) => {
-    commit(next);
+    commitScene(next, emptyThickness(next.width, next.height));
     setImportSource(null);
     notify(`Image importée dans une zone de ${next.width} × ${next.height} px`);
+  };
+
+  /* ---------------- Modèle 3D ---------------- */
+
+  const extrudeAll = () => {
+    const { pixels } = docRef.current;
+    const map = thicknessRef.current.slice();
+    let changed = false;
+    for (let i = 0; i < pixels.length; i++) {
+      if (pixels[i] !== 0 && map[i] !== brushThickness) {
+        map[i] = brushThickness;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    record(scene());
+    showThickness(map);
+    notify(`Épaisseur ${brushThickness} px appliquée aux pixels colorés`);
+  };
+
+  const flattenAll = () => {
+    if (!thicknessRef.current.some((t) => t > 0)) return;
+    record(scene());
+    showThickness(emptyThickness(docRef.current.width, docRef.current.height));
+    notify("Modèle remis à plat");
+  };
+
+  const exportModel = () => {
+    const mesh = buildModel(docRef.current, thicknessRef.current, { cull: cullFaces });
+    if (mesh.stats.boxes === 0) {
+      notify("Aucun pixel extrudé : choisissez une épaisseur et cliquez sur la grille", true);
+      return;
+    }
+    const base = modelName.trim().replace(/\.glb$/i, "").replace(/[\\/:*?"<>|]/g, "-");
+    const blob = new Blob([encodeGlb(mesh, base || "modele")], { type: "model/gltf-binary" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${base || "modele"}.glb`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    notify(`Modèle .glb exporté (${mesh.stats.boxes} blocs, ${mesh.stats.triangles} triangles)`);
   };
 
   const download = async () => {
@@ -373,10 +553,17 @@ export default function App() {
 
   useEffect(() => {
     let done = false;
-    const finish = (saved: Snapshot | null) => {
+    const finish = (saved: SavedDrawing | null) => {
       if (done) return;
       done = true;
-      if (saved && saved.width <= MAX_SIZE && saved.height <= MAX_SIZE) show(saved);
+      if (saved && saved.width <= MAX_SIZE && saved.height <= MAX_SIZE) {
+        show(saved);
+        showThickness(
+          saved.thickness && saved.thickness.length === saved.width * saved.height
+            ? saved.thickness
+            : emptyThickness(saved.width, saved.height)
+        );
+      }
       setReady(true);
     };
     loadDrawing().then(finish);
@@ -385,13 +572,13 @@ export default function App() {
       done = true;
       window.clearTimeout(timeout);
     };
-  }, [show]);
+  }, [show, showThickness]);
 
   useEffect(() => {
     if (!ready) return;
-    const t = window.setTimeout(() => saveDrawing(doc), 400);
+    const t = window.setTimeout(() => saveDrawing({ ...doc, thickness }), 400);
     return () => window.clearTimeout(t);
-  }, [doc, ready]);
+  }, [doc, thickness, ready]);
 
   useEffect(() => saveCustomColors(customColors), [customColors]);
 
@@ -456,6 +643,15 @@ export default function App() {
     };
   }, [dialogOpen, openImport]);
 
+  /* ---------------- Aperçu du modèle 3D ---------------- */
+
+  const deferredThickness = useDeferredValue(thickness);
+  const mesh = useMemo(
+    () => (mode === "3d" ? buildModel(doc, deferredThickness, { cull: cullFaces }) : null),
+    [mode, doc, deferredThickness, cullFaces]
+  );
+  const modelStats = mesh?.stats ?? { boxes: 0, triangles: 0, truncated: false, maxThickness: 0 };
+
   /* ---------------- Rendu ---------------- */
 
   const chooseFile = () => fileInputRef.current?.click();
@@ -467,6 +663,34 @@ export default function App() {
         <h1 className="font-display text-[11px] leading-tight text-zinc-50 sm:text-xs">
           PIXEL STUDIO
         </h1>
+
+        <div role="tablist" aria-label="Mode" className="flex gap-1 rounded-xl bg-zinc-950 p-1">
+          {(
+            [
+              { id: "2d", label: "Pixel art", short: "2D", icon: Grid3x3 },
+              { id: "3d", label: "Modèle 3D", short: "3D", icon: Box },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={mode === m.id}
+              onClick={() => setMode(m.id)}
+              className={cn(
+                "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors",
+                mode === m.id
+                  ? "bg-lime-400 text-zinc-950"
+                  : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
+              )}
+            >
+              <m.icon className="h-3.5 w-3.5" />
+              <span className="max-sm:hidden">{m.label}</span>
+              <span className="sm:hidden">{m.short}</span>
+            </button>
+          ))}
+        </div>
+
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
@@ -508,27 +732,37 @@ export default function App() {
         </aside>
 
         <main className="flex h-[68vh] shrink-0 flex-col lg:h-auto lg:min-w-0 lg:flex-1 lg:shrink">
-          <div ref={scrollRef} className="dot-grid min-h-0 flex-1 overflow-auto">
-            <div className="flex min-h-full w-max min-w-full items-center justify-center p-6">
-              <PixelCanvas
-                ref={canvasRef}
-                doc={doc}
-                visible={ready}
-                zoom={zoom}
-                viewport={viewport}
-                showGrid={showGrid}
-                brush={tool === "fill" || tool === "picker" ? 1 : brush}
-                pan={tool === "pan"}
-                onDown={handleDown}
-                onMove={handleMove}
-                onUp={handleUp}
-              />
+          <div className={cn("flex min-h-0 flex-1", mode === "3d" && "flex-col xl:flex-row")}>
+            <div ref={scrollRef} className="dot-grid min-h-0 flex-1 overflow-auto">
+              <div className="flex min-h-full w-max min-w-full items-center justify-center p-6">
+                <PixelCanvas
+                  ref={canvasRef}
+                  doc={doc}
+                  visible={ready}
+                  zoom={zoom}
+                  viewport={viewport}
+                  showGrid={showGrid}
+                  brush={tool === "fill" || tool === "picker" ? 1 : brush}
+                  pan={tool === "pan"}
+                  thickness={mode === "3d" ? thickness : null}
+                  onDown={handleDown}
+                  onMove={handleMove}
+                  onUp={handleUp}
+                />
+              </div>
             </div>
+
+            {mode === "3d" && mesh && (
+              <ModelPreview
+                mesh={mesh}
+                className="h-64 shrink-0 border-t border-zinc-800 xl:h-auto xl:w-[46%] xl:flex-none xl:border-l xl:border-t-0"
+              />
+            )}
           </div>
 
           <div className="flex items-center gap-4 border-t border-zinc-800 bg-zinc-900 px-4 py-2 text-sm text-zinc-300">
             <label className="flex items-center gap-2">
-              <span className="max-sm:sr-only">Épaisseur</span>
+              <span className="max-sm:sr-only">{mode === "3d" ? "Pinceau" : "Épaisseur"}</span>
               <input
                 type="range"
                 min={1}
@@ -539,6 +773,12 @@ export default function App() {
               />
               <span className="w-10 tabular-nums text-zinc-400">{brush} px</span>
             </label>
+            {mode === "3d" && (
+              <span className="flex items-center gap-1.5 whitespace-nowrap text-zinc-400">
+                <Box className="h-4 w-4" />
+                <span className="tabular-nums">{brushThickness} px d'épaisseur</span>
+              </span>
+            )}
             <span className="ml-auto whitespace-nowrap tabular-nums text-zinc-400 max-sm:hidden">
               {doc.width} × {doc.height} px
             </span>
@@ -579,6 +819,23 @@ export default function App() {
         </main>
 
         <aside className="w-full shrink-0 border-t border-zinc-800 bg-zinc-900 lg:w-[330px] lg:overflow-y-auto lg:border-l lg:border-t-0">
+          {mode === "3d" ? (
+            <ModelPanel
+              width={doc.width}
+              height={doc.height}
+              onResize={resizeZone}
+              thickness={brushThickness}
+              onThicknessChange={setBrushThickness}
+              stats={modelStats}
+              cull={cullFaces}
+              onCullChange={setCullFaces}
+              fileName={modelName}
+              onFileNameChange={setModelName}
+              onExport={exportModel}
+              onExtrudeAll={extrudeAll}
+              onFlattenAll={flattenAll}
+            />
+          ) : (
           <SidePanel
             width={doc.width}
             height={doc.height}
@@ -599,6 +856,7 @@ export default function App() {
             onExportBgChange={setExportBg}
             onDownload={download}
           />
+          )}
         </aside>
       </div>
 

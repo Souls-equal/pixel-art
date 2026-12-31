@@ -18,6 +18,9 @@ export type Tool =
  */
 export type Pixels = Uint32Array<ArrayBuffer>;
 
+/** Le dessin et la carte d'épaisseur se peignent avec les mêmes outils */
+export type Paintable = Uint32Array<ArrayBuffer> | Uint8Array<ArrayBuffer>;
+
 export interface Snapshot {
   width: number;
   height: number;
@@ -243,25 +246,28 @@ export function templateToPixels(t: ArtTemplate, w: number, h: number): Pixels {
 
 type Plot = (x: number, y: number) => void;
 
+const numbers = (buffer: Paintable) => buffer as unknown as Record<number, number>;
+
 /** Copie `base` puis y applique un tracé, avec épaisseur et symétrie */
-export function paint(
-  base: Pixels,
+export function paint<T extends Paintable>(
+  base: T,
   w: number,
   h: number,
   value: number,
   brush: number,
   mirror: boolean,
   trace: (plot: Plot) => void
-): Pixels {
-  const next = base.slice();
+): T {
+  const next = base.slice() as T;
+  const out = numbers(next);
   const offset = (brush - 1) >> 1;
   trace((x, y) => {
     for (let j = y - offset; j < y - offset + brush; j++) {
       if (j < 0 || j >= h) continue;
       for (let i = x - offset; i < x - offset + brush; i++) {
         if (i < 0 || i >= w) continue;
-        next[j * w + i] = value;
-        if (mirror) next[j * w + w - 1 - i] = value;
+        out[j * w + i] = value;
+        if (mirror) out[j * w + w - 1 - i] = value;
       }
     }
   });
@@ -337,23 +343,25 @@ export function traceShape(
 }
 
 /** Pot de peinture */
-export function floodFill(
-  pixels: Pixels,
+export function floodFill<T extends Paintable>(
+  pixels: T,
   w: number,
   h: number,
   x: number,
   y: number,
   value: number
-): Pixels {
+): T {
   const start = y * w + x;
-  const target = pixels[start];
+  const source = numbers(pixels);
+  const target = source[start];
   if (target === value) return pixels;
-  const next = pixels.slice();
+  const next = pixels.slice() as T;
+  const out = numbers(next);
   const stack = [start];
-  next[start] = value;
+  out[start] = value;
   const visit = (i: number) => {
-    if (next[i] === target) {
-      next[i] = value;
+    if (out[i] === target) {
+      out[i] = value;
       stack.push(i);
     }
   };
@@ -396,7 +404,7 @@ export function resizeSnapshot(
   return { width, height, pixels };
 }
 
-export function samePixels(a: Pixels, b: Pixels): boolean {
+export function samePixels(a: Paintable, b: Paintable): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
