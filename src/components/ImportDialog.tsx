@@ -12,19 +12,35 @@ import {
 } from "../lib/art";
 import {
   DEFAULT_GEOMETRY,
+  FULL_CROP,
   colorize,
+  cropToSourceSize,
+  normalizeCrop,
   sampleImage,
   type ImportColors,
+  type ImportCrop,
   type ImportGeometry,
   type ImportSource,
 } from "../lib/importImage";
+import CropSelector from "./CropSelector";
+import { centerCrop, cropAspect, sizeForAspect, squareCrop } from "../lib/crop";
 import { cn } from "../utils/cn";
 import { ColorWell, Section, Segmented, Slider, Toggle, buttonClass, inputClass } from "./ui";
 
-type ZoneMode = "keep" | "ratio" | "native";
+type ZoneMode = "keep" | "ratio" | "native" | "custom";
+
+interface CustomSize {
+  /** Suivre les proportions de la sélection plutôt que largeur / hauteur libres */
+  lock: boolean;
+  /** Plus grande dimension du rendu quand les proportions sont verrouillées */
+  longest: number;
+  width: number;
+  height: number;
+}
 
 interface Settings {
   zone: ZoneMode;
+  custom: CustomSize;
   geometry: ImportGeometry;
   colors: ImportColors;
   placement: "replace" | "over";
@@ -32,8 +48,14 @@ interface Settings {
 
 const NEUTRAL = { brightness: 0, contrast: 0, saturation: 0 };
 
-const DEFAULTS: Settings = {
+const DEFAULTS = (current: Snapshot): Settings => ({
   zone: "keep",
+  custom: {
+    lock: true,
+    longest: Math.max(current.width, current.height),
+    width: current.width,
+    height: current.height,
+  },
   geometry: DEFAULT_GEOMETRY,
   colors: {
     ...NEUTRAL,
@@ -45,23 +67,34 @@ const DEFAULTS: Settings = {
     tolerance: 12,
   },
   placement: "replace",
-};
+});
 
 const MY_COLORS = "Mes couleurs";
 const MIN_ZOOM = 1 / 8;
 const MAX_ZOOM = 8;
+const SIZE_PRESETS = [16, 24, 32, 48, 64, 96, 128];
 
-function zoneFor(mode: ZoneMode, turns: number, src: ImportSource, current: Snapshot) {
-  if (mode === "keep") return { width: current.width, height: current.height };
-  const sideways = turns % 2 === 1;
-  const iw = sideways ? src.height : src.width;
-  const ih = sideways ? src.width : src.height;
-  const longest = Math.max(iw, ih);
+function customSize(s: Settings, src: ImportSource) {
+  if (!s.custom.lock) return { width: s.custom.width, height: s.custom.height };
+  return sizeForAspect(cropAspect(src, s.geometry.crop, s.geometry.turns), s.custom.longest);
+}
+
+function zoneFor(s: Settings, src: ImportSource, current: Snapshot) {
+  if (s.zone === "keep") return { width: current.width, height: current.height };
+  if (s.zone === "custom") {
+    const size = customSize(s, src);
+    return {
+      width: clamp(Math.round(size.width), 1, MAX_SIZE),
+      height: clamp(Math.round(size.height), 1, MAX_SIZE),
+    };
+  }
+  const base = cropToSourceSize(src, s.geometry.crop ?? FULL_CROP, s.geometry.turns);
+  const longest = Math.max(base.width, base.height);
   const target =
-    mode === "native" ? Math.min(MAX_SIZE, longest) : Math.max(current.width, current.height);
+    s.zone === "native" ? Math.min(MAX_SIZE, longest) : Math.max(current.width, current.height);
   return {
-    width: Math.max(1, Math.round((iw * target) / longest)),
-    height: Math.max(1, Math.round((ih * target) / longest)),
+    width: Math.max(1, Math.round((base.width * target) / longest)),
+    height: Math.max(1, Math.round((base.height * target) / longest)),
   };
 }
 
@@ -84,17 +117,19 @@ export default function ImportDialog({
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const [settings, setSettings] = useState<Settings>(DEFAULTS);
+  const [settings, setSettings] = useState<Settings>(() => DEFAULTS(current));
   const [paletteName, setPaletteName] = useState(PALETTES[0].name);
   const [picking, setPicking] = useState(false);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
-  const { geometry, colors, placement } = settings;
+  const { geometry, colors, placement, custom } = settings;
   const setGeometry = (patch: Partial<ImportGeometry>) =>
     setSettings((s) => ({ ...s, geometry: { ...s.geometry, ...patch } }));
   const setColors = (patch: Partial<ImportColors>) =>
     setSettings((s) => ({ ...s, colors: { ...s.colors, ...patch } }));
+  const setCustom = (patch: Partial<CustomSize>) =>
+    setSettings((s) => ({ ...s, custom: { ...s.custom, ...patch } }));
 
   const hasDrawing = useMemo(() => current.pixels.some((p) => p !== 0), [current]);
   const palettes = useMemo(
@@ -109,7 +144,8 @@ export default function ImportDialog({
 
   // Les curseurs restent fluides même si le calcul prend du retard
   const live = useDeferredValue(settings);
-  const { width, height } = zoneFor(live.zone, live.geometry.turns, source, current);
+  const { width, height } = zoneFor(live, source, current);
+  const crop = geometry.crop;
 
   const sampled = useMemo(
     () => sampleImage(source, live.geometry, width, height),
@@ -195,10 +231,57 @@ export default function ImportDialog({
   const setZone = (zone: ZoneMode) =>
     setSettings((s) => ({ ...s, zone, geometry: { ...s.geometry, offsetX: 0, offsetY: 0 } }));
 
+  /* ---------------- Sélection dans l'image ---------------- */
+
+  const setCropMode = (on: boolean) =>
+    setSettings((s) => {
+      if (!on) {
+        return {
+          ...s,
+          zone: s.zone === "custom" ? "keep" : s.zone,
+          geometry: { ...s.geometry, crop: null, zoom: 1, offsetX: 0, offsetY: 0 },
+        };
+      }
+      // La sélection devient la référence : taille personnalisée, sans zoom résiduel
+      return {
+        ...s,
+        zone: "custom",
+        geometry: { ...s.geometry, crop: FULL_CROP, zoom: 1, offsetX: 0, offsetY: 0 },
+      };
+    });
+
+  const setCrop = (next: ImportCrop) => setGeometry({ crop: normalizeCrop(next) });
+
+  const makeSquare = () => crop && setCrop(squareCrop(source, crop));
+  const recenter = () => crop && setCrop(centerCrop(crop));
+
+  const setResolution = (n: number) =>
+    setSettings((s) => {
+      const longest = clamp(Math.round(n), 1, MAX_SIZE);
+      if (s.custom.lock) return { ...s, custom: { ...s.custom, longest } };
+      const f = longest / (Math.max(s.custom.width, s.custom.height) || 1);
+      return {
+        ...s,
+        custom: {
+          ...s.custom,
+          width: Math.max(1, Math.round(s.custom.width * f)),
+          height: Math.max(1, Math.round(s.custom.height * f)),
+        },
+      };
+    });
+
+  const setLock = (lock: boolean) =>
+    setSettings((s) => {
+      const size = customSize(s, source);
+      return lock
+        ? { ...s, custom: { ...s.custom, lock, longest: Math.max(size.width, size.height) } }
+        : { ...s, custom: { ...s.custom, lock, width: size.width, height: size.height } };
+    });
+
   const apply = () => {
     // Recalcul depuis les réglages affichés, l'aperçu pouvant avoir un temps de retard
     if (!pending) return onApply({ width, height, pixels });
-    const zone = zoneFor(settings.zone, geometry.turns, source, current);
+    const zone = zoneFor(settings, source, current);
     const top = colorize(
       sampleImage(source, geometry, zone.width, zone.height),
       colors,
@@ -216,15 +299,14 @@ export default function ImportDialog({
   };
 
   const maxBlock = clamp(Math.floor(Math.min(width, height) / 4), 1, 32);
-  const zoneOptions = (["keep", "ratio", "native"] as const).map((mode) => {
-    const z = zoneFor(mode, geometry.turns, source, current);
+  const cropInfo = crop ? cropToSourceSize(source, crop, geometry.turns) : null;
+  const zoneOptions = (["keep", "ratio", "native", "custom"] as const).map((mode) => {
+    const z = zoneFor({ ...settings, zone: mode }, source, current);
     const label = {
       keep: "Garder ma zone",
-      ratio: "Suivre les proportions de l'image",
-      native:
-        Math.max(source.width, source.height) > MAX_SIZE
-          ? "Taille de l'image, réduite au maximum permis"
-          : "Taille réelle de l'image",
+      ratio: crop ? "Proportions de la sélection" : "Proportions de l'image",
+      native: "Taille réelle (1 px source = 1 px)",
+      custom: "Personnalisée",
     }[mode];
     return { mode, label, size: `${z.width} × ${z.height}` };
   });
@@ -262,7 +344,38 @@ export default function ImportDialog({
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           {/* Aperçu */}
-          <div className="flex h-[38%] shrink-0 flex-col md:h-auto md:min-w-0 md:flex-1">
+          <div
+            className={cn(
+              "flex shrink-0 flex-col md:h-auto md:min-w-0 md:flex-1",
+              crop ? "h-[62%]" : "h-[38%]"
+            )}
+          >
+            {crop && (
+              <div className="flex min-h-0 flex-1 flex-col border-b border-zinc-800">
+                <div className="flex items-baseline justify-between gap-3 px-4 pt-2 text-xs">
+                  <span className="font-semibold text-zinc-300">Image source</span>
+                  <span className="truncate tabular-nums text-zinc-400">
+                    {cropInfo!.width} × {cropInfo!.height} px sélectionnés
+                  </span>
+                </div>
+                <div className="flex min-h-0 flex-1 p-2 pt-1.5">
+                  <CropSelector
+                    source={source}
+                    crop={crop}
+                    aspect={custom.lock ? cropAspect(source, crop, geometry.turns) : null}
+                    onChange={setCrop}
+                  />
+                </div>
+              </div>
+            )}
+            {crop && (
+              <div className="flex items-baseline justify-between gap-3 px-4 pt-2 text-xs">
+                <span className="font-semibold text-zinc-300">Aperçu du rendu</span>
+                <span className="truncate tabular-nums text-zinc-400">
+                  {width} × {height} px
+                </span>
+              </div>
+            )}
             <div
               ref={boxRef}
               className={cn(
@@ -310,14 +423,69 @@ export default function ImportDialog({
             <p className="border-t border-zinc-800 px-5 py-2 text-xs text-zinc-400">
               {picking
                 ? "Cliquez sur la couleur à rendre transparente."
-                : "Glissez pour déplacer l'image, molette pour zoomer."}
+                : crop
+                  ? "Glissez dans l'image source pour tracer la partie à importer."
+                  : "Glissez pour déplacer l'image, molette pour zoomer."}
             </p>
           </div>
 
           {/* Réglages */}
           <div className="min-h-0 flex-1 overflow-y-auto border-zinc-800 max-md:border-t md:w-[340px] md:flex-none md:border-l">
-            <Section title="Taille de la zone">
-              <div role="radiogroup" aria-label="Taille de la zone" className="space-y-1">
+            <Section title="Partie de l'image">
+              <Segmented
+                label="Partie de l'image à importer"
+                value={crop ? "crop" : "all"}
+                onChange={(v) => setCropMode(v === "crop")}
+                options={[
+                  { value: "all", label: "Toute l'image" },
+                  { value: "crop", label: "Sélectionner" },
+                ]}
+              />
+              {crop ? (
+                <>
+                  <p className="mt-3 text-xs text-zinc-400">
+                    Sélection de{" "}
+                    <span className="tabular-nums text-zinc-200">
+                      {cropInfo!.width} × {cropInfo!.height} px
+                    </span>{" "}
+                    ({Math.round(crop.w * 100)} % × {Math.round(crop.h * 100)} % de l'image)
+                  </p>
+                  <div className="mt-3 grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setCrop(FULL_CROP)}
+                      className={cn(buttonClass, "px-2 text-xs")}
+                    >
+                      Tout
+                    </button>
+                    <button
+                      type="button"
+                      onClick={makeSquare}
+                      className={cn(buttonClass, "px-2 text-xs")}
+                    >
+                      Carré
+                    </button>
+                    <button
+                      type="button"
+                      onClick={recenter}
+                      className={cn(buttonClass, "px-2 text-xs")}
+                    >
+                      Centrer
+                    </button>
+                  </div>
+                  <p className="mt-2 text-xs text-zinc-500">
+                    Flèches : déplacer, Maj + flèches : redimensionner.
+                  </p>
+                </>
+              ) : (
+                <p className="mt-3 text-xs text-zinc-500">
+                  Importez l'image entière, ou choisissez la partie à garder.
+                </p>
+              )}
+            </Section>
+
+            <Section title="Taille du rendu">
+              <div role="radiogroup" aria-label="Taille du rendu" className="space-y-1">
                 {zoneOptions.map((o) => (
                   <button
                     key={o.mode}
@@ -337,6 +505,72 @@ export default function ImportDialog({
                   </button>
                 ))}
               </div>
+
+              {settings.zone === "custom" && (
+                <div className="mt-4 space-y-3">
+                  <Toggle
+                    label="Conserver les proportions"
+                    checked={custom.lock}
+                    onChange={setLock}
+                  />
+                  {custom.lock ? (
+                    <>
+                      <Slider
+                        label="Résolution"
+                        display={`${Math.max(width, height)} px`}
+                        min={4}
+                        max={Math.max(256, Math.min(MAX_SIZE, custom.longest))}
+                        value={custom.longest}
+                        onChange={(v) => setCustom({ longest: clamp(v, 1, MAX_SIZE) })}
+                      />
+                      <p className="text-xs text-zinc-400">
+                        Rendu :{" "}
+                        <span className="tabular-nums text-zinc-200">
+                          {width} × {height} px
+                        </span>
+                      </p>
+                    </>
+                  ) : (
+                    <div className="flex items-end gap-2">
+                      {(["width", "height"] as const).map((key) => (
+                        <label key={key} className="flex-1 text-xs text-zinc-300">
+                          {key === "width" ? "Largeur" : "Hauteur"}
+                          <input
+                            type="number"
+                            min={1}
+                            max={MAX_SIZE}
+                            value={custom[key]}
+                            onChange={(e) => {
+                              const v = clamp(Number(e.target.value) || 1, 1, MAX_SIZE);
+                              setCustom({ [key]: v });
+                            }}
+                            className={cn(inputClass, "mt-1")}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <div>
+                    <p className="mb-1.5 text-xs text-zinc-300">Résolutions rapides</p>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {SIZE_PRESETS.map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setResolution(n)}
+                          className={cn(
+                            buttonClass,
+                            "px-1 py-1 text-xs tabular-nums",
+                            Math.max(width, height) === n && "bg-lime-400 text-zinc-950 hover:bg-lime-300"
+                          )}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </Section>
 
             <Section title="Cadrage">
@@ -565,6 +799,11 @@ export default function ImportDialog({
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-zinc-800 px-5 py-3">
+          <p aria-live="polite" className="mr-auto hidden text-xs text-zinc-400 sm:block">
+            {pending
+              ? "Calcul de l'aperçu…"
+              : "Aperçu en direct — le dessin n'est modifié qu'à la validation."}
+          </p>
           <button type="button" onClick={onCancel} className={buttonClass}>
             Annuler
           </button>
