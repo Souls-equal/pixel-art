@@ -64,6 +64,8 @@ import {
   type Thickness,
 } from "./lib/model3d";
 import { autoThickness } from "./lib/relief";
+// TEMPORAIRE : les neuf épées ajoutées à la galerie au démarrage
+import { seedSwordArtworks } from "./lib/swordSeeds";
 import {
   contentBox,
   cutRelief,
@@ -849,6 +851,22 @@ export default function App() {
     const t = window.setTimeout(() => saveDrawing({ ...doc, thickness }), 400);
     return () => window.clearTimeout(t);
   }, [doc, thickness, ready]);
+
+  // TEMPORAIRE : les neuf épées arrivent dans la galerie au premier lancement
+  useEffect(() => {
+    let cancelled = false;
+    seedSwordArtworks()
+      .then((added) => {
+        if (cancelled || !added) return;
+        notify(`${added} épées ajoutées à « Mes créations » (temporaire)`);
+      })
+      .catch(() => {
+        /* galerie indisponible : tant pis, on ne bloque pas l'app */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [notify]);
 
   useEffect(() => saveCustomColors(customColors), [customColors]);
 
