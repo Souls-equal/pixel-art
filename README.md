@@ -54,9 +54,9 @@ dessin (il mange alors le bord) plutôt qu'autour. Une seule étape d'historique
 **Rajouter x px partout** (positif ou négatif) : gonfle ou amincit **tout** le
 relief d'un coup — chaque pixel coloré gagne (ou perd) le même nombre de pixels
 d'épaisseur, sans toucher au dessin. Le décalage reste affiché, donc un second
-clic en rajoute encore ; les valeurs restent bornées entre 0 (plat) et 16 px, et
-un message précise combien de cases ont buté sur la limite. Une seule étape
-d'historique (Ctrl+Z).
+clic en rajoute encore ; les valeurs restent bornées entre **1 px** (le minimum)
+et 16 px, et un message précise combien de cases ont buté sur la limite. Une
+seule étape d'historique (Ctrl+Z).
 
 **Copier / coller le relief** : dans le panneau 3D, « Copier » prend le volume
 du modèle courant (recadré sur la forme, les marges vides ne sont pas copiées),
@@ -72,7 +72,10 @@ changement de dessin (galerie, import, nouvelle taille de zone).
 en volume (pack de textures, items Minecraft, props…).
 
 1. Choisir une **épaisseur** dans le panneau de droite.
-2. Cliquer / glisser sur la grille : chaque pixel prend cette épaisseur.
+2. Cliquer / glisser sur la grille : chaque pixel prend cette épaisseur. Par
+   défaut le modèle entier est à **1 px** : un pixel coloré a toujours du volume,
+   et la gomme d'épaisseur (clic droit) ramène à ce minimum, jamais à zéro. Les
+   dessins enregistrés entièrement plats reprennent aussi 1 px au chargement.
    Les volumes sont **centrés** sur le plan de l'image — 3 px d'épaisseur donnent
    un bloc de −1,5 à +1,5, 1 px donne un bloc de −0,5 à +0,5. On peut donc donner
    des épaisseurs différentes à différents pixels.
@@ -115,9 +118,18 @@ Bouton **Mes créations** dans l'en-tête : chaque dessin enregistré apparaît 
 deux aperçus (pixel art et volume 3D), son nom (modifiable sur place), sa taille
 et sa date.
 
+- **Modifier** ouvre la création **et la garde liée** : chaque changement est
+  réenregistré dedans au fur et à mesure (700 ms après le dernier geste), la
+  galerie et ses aperçus suivent, et la carte porte un badge « en modification ».
+  La pastille dans l'en-tête (« Modification : … ») termine la session en
+  enregistrant une dernière fois. On récupère ainsi une création qu'on retouche,
+  plutôt que d'en créer une nouvelle à chaque fois.
 - **Ouvrir** (ou un clic sur un aperçu) recharge le pixel art **et** ses
-  épaisseurs, donc le modèle 3D tel qu'il était ; Ctrl+Z revient au dessin
-  précédent.
+  épaisseurs dans l'éditeur, **en copie** : la création de la galerie reste
+  intacte ; Ctrl+Z revient au dessin précédent.
+- Le bouton d'enregistrement du dialogue devient « Enregistrer comme nouvelle
+  création » pendant une modification : il crée une entrée séparée et détache la
+  copie.
 - **PNG** et **.glb** téléchargent directement depuis la galerie ; un dessin
   sans volume est bombé automatiquement pour l'export `.glb`.
 - **Suppr.** efface définitivement (avec confirmation).
@@ -128,6 +140,15 @@ pixels et d'épaisseurs y sont gardés tels quels, sans encodage, et une toile d
 automatiquement en parallèle.
 
 ![Aperçus 3D de la galerie](docs/galerie-apercus.png)
+
+## Douze textures de matériaux (512 × 512)
+
+La galerie est livrée avec douze textures de matériaux (bois, pierre, briques,
+sable, terre, neige…) en **512 × 512**, ajoutées au premier lancement comme les
+épées. Elles servent de base : ouvrez-en une, retouchez-la, exportez le PNG ou
+le `.glb`. La planche d'origine est embarquée dans le bundle et chaque case est
+agrandie à 512 × 512 à l'enregistrement ; le modèle démarre à 1 px partout,
+comme n'importe quel dessin neuf.
 
 ## Import : réduire sans dégradé
 

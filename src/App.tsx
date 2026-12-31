@@ -15,6 +15,7 @@ import {
   ImagePlus,
   Library,
   Maximize,
+  Pencil,
   Minus,
   Plus,
   TriangleAlert,
@@ -22,7 +23,7 @@ import {
 import PixelCanvas from "./components/PixelCanvas";
 import Toolbar from "./components/Toolbar";
 import LibraryDialog from "./components/LibraryDialog";
-import type { Artwork } from "./lib/library";
+import { artworkFrom, saveArtwork, type Artwork } from "./lib/library";
 import SidePanel from "./components/SidePanel";
 import ImportDialog from "./components/ImportDialog";
 import ModelPreview from "./components/ModelPreview";
@@ -57,6 +58,9 @@ import {
   MAX_THICKNESS,
   buildModel,
   emptyThickness,
+  defaultThickness,
+  MIN_THICKNESS,
+  normalizeThickness,
   encodeGlb,
   resizeThickness,
   sameThickness,
@@ -66,6 +70,8 @@ import {
 import { autoThickness, offsetThickness } from "./lib/relief";
 // TEMPORAIRE : les neuf épées ajoutées à la galerie au démarrage
 import { seedSwordArtworks } from "./lib/swordSeeds";
+// Les douze textures de matériaux (512 × 512) ajoutées à la galerie
+import { seedTextureArtworks } from "./lib/textureSeeds";
 import {
   contentBox,
   cutRelief,
@@ -231,6 +237,12 @@ export default function App() {
   const padStrokeRef = useRef<number | null>(null);
   /** Galerie des créations enregistrées */
   const [libraryOpen, setLibraryOpen] = useState(false);
+  /**
+   * Création en cours de modification : les changements sont réenregistrés
+   * dans la galerie (à la différence d'« Ouvrir », qui travaille sur une copie).
+   */
+  const editingRef = useRef<Artwork | null>(null);
+  const [editingLabel, setEditingLabel] = useState<string | null>(null);
   /** Relief copié depuis un autre modèle, prêt à être collé */
   const [reliefClip, setReliefClip] = useState<ReliefStamp | null>(null);
   /** Gestionnaire de molette courant : zoom, ou tolérance de l'outil Remplacer */
@@ -472,7 +484,9 @@ export default function App() {
 
     const erase = tool === "eraser" || e.button === 2;
     if (!erase && layer === "color") rememberColor();
-    const value = erase ? 0 : layer === "thickness" ? brushThickness : hexToPixel(color);
+    // En 2D on efface (transparent = 0) ; en 3D on revient à l'épaisseur minimale
+    const value =
+      layer === "thickness" ? (erase ? MIN_THICKNESS : brushThickness) : erase ? 0 : hexToPixel(color);
 
     if (tool === "fill") {
       if (layer === "thickness") {
@@ -703,13 +717,13 @@ export default function App() {
     const { thickness: next, changed, clamped } = offsetThickness(
       thicknessRef.current,
       thicknessShift,
-      { mask: doc.pixels }
+      { mask: doc.pixels, min: MIN_THICKNESS }
     );
     if (!changed) {
       notify(
         thicknessShift > 0
           ? `Déjà au maximum (${MAX_THICKNESS} px) : rien à rajouter`
-          : "Tout est déjà à plat : rien à retirer",
+          : `Tout est déjà au minimum (${MIN_THICKNESS} px) : rien à retirer`,
         true
       );
       return;
@@ -725,14 +739,16 @@ export default function App() {
   };
 
   const flattenAll = () => {
-    if (!thicknessRef.current.some((t) => t > 0)) return;
+    if (thicknessRef.current.every((t) => t === MIN_THICKNESS)) return;
     record(scene());
-    showThickness(emptyThickness(docRef.current.width, docRef.current.height));
-    notify("Modèle remis à plat");
+    showThickness(defaultThickness(docRef.current.width, docRef.current.height));
+    notify(`Modèle remis à l'épaisseur minimale (${MIN_THICKNESS} px)`);
   };
 
-  /** Ouvre une création enregistrée : pixel art + épaisseurs, avec retour possible */
-  const openArtwork = (art: Artwork) => {
+  /** Charge une création dans l'éditeur : pixel art + épaisseurs, avec retour possible */
+  const loadArtwork = (art: Artwork) => {
+    // Une modification en cours est enregistrée avant de changer de dessin
+    commitEditing();
     record(scene());
     show({
       width: art.width,
@@ -740,14 +756,46 @@ export default function App() {
       pixels: art.pixels.slice() as Snapshot["pixels"],
     });
     showThickness(
-      art.thickness && art.thickness.length === art.width * art.height
-        ? (art.thickness.slice() as Thickness)
-        : emptyThickness(art.width, art.height)
+      normalizeThickness(art.thickness, art.width, art.height).slice() as Thickness
     );
     setFileName(art.name);
     setModelName(art.name);
     setLibraryOpen(false);
-    notify(`« ${art.name} » ouvert — Ctrl+Z pour revenir`);
+  };
+
+  /** Ouvre une création **en copie** : rien n'est réécrit dans la galerie */
+  const openArtwork = (art: Artwork) => {
+    loadArtwork(art);
+    editingRef.current = null;
+    setEditingLabel(null);
+    notify(`« ${art.name} » ouvert en copie — Ctrl+Z pour revenir`);
+  };
+
+  /** Enregistre l'état courant dans la création éditée (sans toucher à l'historique) */
+  const commitEditing = () => {
+    const base = editingRef.current;
+    if (!base) return;
+    const art = artworkFrom({ ...docRef.current }, thicknessRef.current, base.name, base);
+    editingRef.current = art;
+    void saveArtwork(art);
+  };
+
+  /** Modifie une création existante : chaque changement est enregistré dedans */
+  const editArtwork = (art: Artwork) => {
+    loadArtwork(art);
+    editingRef.current = art;
+    setEditingLabel(art.name);
+    notify(`Modification de « ${art.name} » — les changements sont enregistrés au fur et à mesure`);
+  };
+
+  /** Termine la modification en cours : on repart libre */
+  const stopEditing = () => {
+    if (!editingRef.current) return;
+    commitEditing();
+    const name = editingLabel ?? editingRef.current.name;
+    editingRef.current = null;
+    setEditingLabel(null);
+    notify(`« ${name} » mis à jour — la suite ne sera plus enregistrée dans la galerie`);
   };
 
   /** Volume déduit de la forme et des couleurs : bombé, contour mince, accents saillants */
@@ -860,11 +908,7 @@ export default function App() {
       done = true;
       if (saved && saved.width <= MAX_SIZE && saved.height <= MAX_SIZE) {
         show(saved);
-        showThickness(
-          saved.thickness && saved.thickness.length === saved.width * saved.height
-            ? saved.thickness
-            : emptyThickness(saved.width, saved.height)
-        );
+        showThickness(normalizeThickness(saved.thickness, saved.width, saved.height));
       }
       setReady(true);
     };
@@ -881,6 +925,33 @@ export default function App() {
     const t = window.setTimeout(() => saveDrawing({ ...doc, thickness }), 400);
     return () => window.clearTimeout(t);
   }, [doc, thickness, ready]);
+
+  // Création en cours de modification : on réenregistre dedans après chaque geste
+  useEffect(() => {
+    if (!ready || !editingRef.current) return;
+    const t = window.setTimeout(commitEditing, 700);
+    return () => window.clearTimeout(t);
+  }, [doc, thickness, ready]);
+
+  // Les douze textures arrivent dans la galerie au premier lancement
+  useEffect(() => {
+    let cancelled = false;
+    // Différé : douze images de 512 × 512 à décoder et stocker, l'app reste fluide
+    const start = window.setTimeout(() => {
+      seedTextureArtworks()
+        .then((added) => {
+          if (cancelled || !added) return;
+          notify(`${added} textures 512 × 512 ajoutées à « Mes créations »`);
+        })
+        .catch(() => {
+          /* décodage ou galerie indisponible : on ne bloque pas l'app */
+        });
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(start);
+    };
+  }, [notify]);
 
   // TEMPORAIRE : les neuf épées arrivent dans la galerie au premier lancement
   useEffect(() => {
@@ -1038,6 +1109,18 @@ export default function App() {
         </div>
 
         <div className="ml-auto flex items-center gap-2">
+          {editingLabel !== null && (
+            <button
+              type="button"
+              onClick={stopEditing}
+              title="Terminer la modification de cette création"
+              className="flex max-w-[16rem] items-center gap-2 rounded-xl bg-lime-400/15 px-3 py-2 text-sm font-semibold text-lime-300 ring-1 ring-lime-400/40 transition-colors hover:bg-lime-400/25"
+            >
+              <Pencil className="h-4 w-4 shrink-0" />
+              <span className="truncate">Modification : {editingLabel}</span>
+              <Check className="h-4 w-4 shrink-0 opacity-80" strokeWidth={2.5} />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setLibraryOpen(true)}
@@ -1262,8 +1345,28 @@ export default function App() {
           current={doc}
           currentThickness={thickness}
           notify={notify}
+          editingId={editingLabel === null ? null : (editingRef.current?.id ?? null)}
+          editingLabel={editingLabel}
           onOpen={openArtwork}
+          onEdit={editArtwork}
           onClose={() => setLibraryOpen(false)}
+          onRename={(art) => {
+            if (editingRef.current?.id !== art.id) return;
+            editingRef.current = { ...editingRef.current, name: art.name };
+            setEditingLabel(art.name);
+          }}
+          onDelete={(id) => {
+            if (editingRef.current?.id === id) {
+              editingRef.current = null;
+              setEditingLabel(null);
+            }
+          }}
+          onSavedNew={() => {
+            if (!editingRef.current) return;
+            editingRef.current = null;
+            setEditingLabel(null);
+            notify("Nouvelle création enregistrée — la modification en cours est terminée");
+          }}
         />
       )}
 

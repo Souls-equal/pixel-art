@@ -139,8 +139,9 @@ export function autoThickness(doc: Snapshot, options: ReliefOptions = {}): Thick
 export function offsetThickness(
   thickness: Thickness,
   delta: number,
-  options: { max?: number; mask?: ArrayLike<number> | null } = {}
+  options: { min?: number; max?: number; mask?: ArrayLike<number> | null } = {}
 ): { thickness: Thickness; changed: number; clamped: number } {
+  const min = Math.max(0, Math.round(options.min ?? 0));
   const max = options.max ?? MAX_THICKNESS;
   const mask = options.mask ?? null;
   const step = Math.round(delta);
@@ -153,8 +154,8 @@ export function offsetThickness(
     const before = next[i];
     const raw = before + step;
     // Case déjà à une limite : on la compte comme bloquée, sans la toucher
-    if (raw < 0 || raw > max) clamped++;
-    const after = Math.min(max, Math.max(0, raw));
+    if (raw < min || raw > max) clamped++;
+    const after = Math.min(max, Math.max(min, raw));
     if (after === before) continue;
     next[i] = after;
     changed++;

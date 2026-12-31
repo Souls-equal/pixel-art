@@ -101,7 +101,7 @@ export default function ModelPanel({
         </p>
         <ul className="mt-2 space-y-1 text-xs text-zinc-500">
           <li>· Crayon : applique l'épaisseur choisie</li>
-          <li>· Gomme (ou clic droit) : remet le pixel à plat (0)</li>
+          <li>· Gomme (ou clic droit) : remet l'épaisseur minimale (1 px)</li>
           <li>· Pot : remplit une zone contiguë</li>
           <li>· Pipette : récupère l'épaisseur d'un pixel</li>
         </ul>
@@ -177,7 +177,7 @@ export default function ModelPanel({
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">
           Gonfle (positif) ou amincit (négatif) <strong>tout le relief</strong> d'un coup, sans
           toucher au dessin : chaque pixel coloré gagne ou perd le même nombre de pixels
-          d'épaisseur. Les épaisseurs restent entre 0 (plat) et {MAX_THICKNESS} px.
+          d'épaisseur. Les épaisseurs restent entre 1 (modèle d'aplomb) et {MAX_THICKNESS} px.
         </p>
         <p className="mt-1.5 text-xs text-zinc-500">
           Le décalage reste affiché : recliquez pour en rajouter encore. Ctrl+Z annule en une fois.
@@ -262,11 +262,12 @@ export default function ModelPanel({
           </button>
           <button type="button" onClick={onFlattenAll} className={cn(buttonClass, "text-xs")}>
             <Box className="h-4 w-4" />
-            Tout aplatir
+            Tout aplatir (1 px)
           </button>
         </div>
         <p className="mt-2 text-xs text-zinc-500">
-          « Tout extruder » applique {thickness} px à tous les pixels colorés.
+          « Tout extruder » applique {thickness} px à tous les pixels colorés ; « Tout aplatir »
+          ramène tout le modèle à 1 px.
         </p>
       </Section>
 
