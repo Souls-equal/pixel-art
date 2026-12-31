@@ -12,7 +12,9 @@ const DB_NAME = "pixel-studio";
 const STORE = "drawings";
 /** Créations enregistrées dans la galerie */
 const ARTWORKS = "artworks";
-const DB_VERSION = 2;
+/** Dossiers de la galerie */
+const FOLDERS = "folders";
+const DB_VERSION = 3;
 const KEY = "current";
 const LEGACY_KEY = "pixel-studio-drawing";
 const COLORS_KEY = "pixel-studio-colors";
@@ -27,6 +29,9 @@ function connect(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
       if (!db.objectStoreNames.contains(ARTWORKS)) {
         db.createObjectStore(ARTWORKS, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(FOLDERS)) {
+        db.createObjectStore(FOLDERS, { keyPath: "id" });
       }
     };
     req.onsuccess = () => resolve(req.result);

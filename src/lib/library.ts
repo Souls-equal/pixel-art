@@ -9,18 +9,29 @@ import { openDatabase } from "./storage";
  * IndexedDB plutôt que localStorage : les tableaux typés y sont stockés tels
  * quels, sans encodage, et une toile de 512 × 512 tient sans problème.
  */
+/** Dossier de la galerie : range les créations par thème ou par projet */
+export interface Folder {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
 export interface Artwork extends Snapshot {
   id: string;
   name: string;
   createdAt: number;
   updatedAt: number;
   thickness?: Thickness;
+  /** Dossier de rangement, `null` ou absent = sans dossier */
+  folder?: string | null;
 }
 
 const STORE = "artworks";
+const FOLDER_STORE = "folders";
 
 /** Repli en mémoire si IndexedDB est indisponible (navigation privée…) */
 let memory: Artwork[] = [];
+let folderMemory: Folder[] = [];
 let storageBroken = false;
 
 export const newArtworkId = () =>
@@ -46,6 +57,8 @@ export function artworkFrom(
     height: doc.height,
     pixels: doc.pixels.slice() as Artwork["pixels"],
     thickness: thickness.slice() as Thickness,
+    // Le rangement suit la création quand on la modifie
+    folder: previous?.folder ?? null,
   };
 }
 
@@ -115,6 +128,98 @@ export async function deleteArtwork(id: string): Promise<void> {
   } catch {
     storageBroken = true;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Dossiers                                                           */
+/* ------------------------------------------------------------------ */
+
+export const newFolderId = () =>
+  `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+const folderOrder = (a: Folder, b: Folder) =>
+  a.name.localeCompare(b.name, "fr", { sensitivity: "base" }) || a.createdAt - b.createdAt;
+
+export async function listFolders(): Promise<Folder[]> {
+  if (storageBroken) return [...folderMemory].sort(folderOrder);
+  try {
+    const db = await openDatabase();
+    const items = await new Promise<Folder[]>((resolve, reject) => {
+      const req = db.transaction(FOLDER_STORE).objectStore(FOLDER_STORE).getAll();
+      req.onsuccess = () => resolve(req.result as Folder[]);
+      req.onerror = () => reject(req.error);
+    });
+    return items.sort(folderOrder);
+  } catch {
+    storageBroken = true;
+    return [...folderMemory].sort(folderOrder);
+  }
+}
+
+export async function saveFolder(folder: Folder): Promise<void> {
+  folderMemory = [...folderMemory.filter((f) => f.id !== folder.id), folder].sort(folderOrder);
+  if (storageBroken) return;
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(FOLDER_STORE, "readwrite");
+      tx.objectStore(FOLDER_STORE).put(folder);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    storageBroken = true;
+  }
+}
+
+/** Supprime un dossier : ses créations repassent en « Sans dossier » */
+export async function deleteFolder(id: string): Promise<void> {
+  folderMemory = folderMemory.filter((f) => f.id !== id);
+  const moved = await moveArtworks(
+    (await listArtworks()).filter((a) => a.folder === id).map((a) => a.id),
+    null
+  );
+  void moved;
+  if (storageBroken) return;
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(FOLDER_STORE, "readwrite");
+      tx.objectStore(FOLDER_STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    storageBroken = true;
+  }
+}
+
+/**
+ * Range des créations dans un dossier, en le créant s'il n'existe pas encore.
+ * Sert aussi à ranger d'un coup les créations livrées avec l'app.
+ */
+export async function groupIntoFolder(name: string, ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const clean = name.trim();
+  if (!clean) return 0;
+  const folders = await listFolders();
+  const known = folders.find((f) => f.name.toLowerCase() === clean.toLowerCase());
+  const folder = known ?? { id: newFolderId(), name: clean, createdAt: Date.now() };
+  if (!known) await saveFolder(folder);
+  return moveArtworks(ids, folder.id);
+}
+
+/** Range des créations dans un dossier (`null` = sans dossier) */
+export async function moveArtworks(ids: string[], folder: string | null): Promise<number> {
+  const wanted = new Set(ids);
+  const targets = (await listArtworks()).filter((a) => wanted.has(a.id));
+  let moved = 0;
+  for (const art of targets) {
+    if ((art.folder ?? null) === folder) continue;
+    await saveArtwork({ ...art, folder });
+    moved++;
+  }
+  return moved;
 }
 
 /* ------------------------------------------------------------------ */
