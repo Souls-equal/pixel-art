@@ -23,8 +23,9 @@ npm run preview   # prévisualise le build
 
 ### Outils 2D
 
-Crayon (B), Gomme (E), Pot (G), Pipette (I), **Remplacer (C)**, Ligne (L),
-Rectangle (R), Ellipse (O), Déplacer (H). Clic droit = gomme, Alt = pipette.
+Crayon (B), Gomme (E), Pot (G), Pipette (I), **Remplacer (C)**, **Contour (T)**,
+Ligne (L), Rectangle (R), Ellipse (O), Déplacer (H). Clic droit = gomme,
+Alt = pipette.
 
 **Remplacer** : cliquez une case — **toutes** les cases de la même couleur
 prennent la couleur du pinceau, en une seule étape d'historique (Annuler). Clic
@@ -37,6 +38,11 @@ attrapées par la **tolérance** : molette de la souris sur la toile pour
 l'augmenter ou la diminuer (Shift pour aller plus vite, 0 → 128 d'écart maximal
 par canal). Les cases concernées s'allument en vert au survol, avant le clic, et
 la valeur courante s'affiche sur le bouton de l'outil.
+
+**Contour** : cliquez sur la toile — tout le dessin reçoit un contour de 1 px
+dans la couleur du pinceau. La **molette** règle l'épaisseur (1 → 8 px, une
+bague par passe) et le bouton **Dedans** place le contour à l'intérieur du
+dessin (il mange alors le bord) plutôt qu'autour. Une seule étape d'historique.
 
 **Modèle 3D** : à partir du dessin, on extrude des pixels pour obtenir un item
 en volume (pack de textures, items Minecraft, props…).
@@ -100,6 +106,24 @@ Pour isoler un élément d'une planche (une épée d'un pack 32 × 32, par exemp
 
 De gauche à droite : la sélection d'origine (JPEG de 208 px), le rendu « Bloc »
 en 32 × 32 (net, sans dégradé) et une réduction par moyenne classique (floue).
+
+## Modèles 3D des neuf épées
+
+Prêts à l'emploi, générés par l'outil 3D de ce dépôt (relief automatique,
+1 matériau, 32 × 32) :
+
+| Dossier | Contenu |
+| --- | --- |
+| [`swords-glb/texture/`](swords-glb/texture) | 1 matériau + palette PNG intégrée — **à essayer en premier** |
+| [`swords-glb/vertex/`](swords-glb/vertex) | 1 matériau + couleurs par sommet — repli si la texture ne s'affiche pas |
+| [`swords-glb.zip`](swords-glb.zip) | les 18 fichiers d'un coup (372 ko) |
+
+Fichiers : `amethite_sword.glb`, `astral_sword.glb`, `geo_sword.glb`,
+`magmasteel_sword.glb`, `moonstone_sword.glb`, `rubellite_sword.glb`,
+`sanguine_sword.glb`, `serpentite_sword.glb`, `spectral_sword.glb` — un par
+texture du pack, à renommer si le manifeste attend autre chose. Aucun fichier
+annexe : la texture est dans le `.glb`. Les 18 fichiers passent le validateur
+Khronos glTF sans erreur ni avertissement.
 
 ## GitHub Pages
 

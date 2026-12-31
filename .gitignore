@@ -24,7 +24,3 @@ coverage/
 .vscode/*
 !.vscode/extensions.json
 .idea/
-
-# Modèles 3D générés (livrables, non versionnés)
-swords-glb/
-swords-glb.zip

@@ -11,6 +11,7 @@ export type Tool =
   | "rectangle"
   | "circle"
   | "replace"
+  | "outline"
   | "pan";
 
 /**
@@ -417,6 +418,64 @@ export function replaceSimilarColors(
     if (colorDistance(next[i], reference) <= tol) next[i] = to;
   }
   return { pixels: next, count };
+}
+
+/**
+ * Ajoute un contour autour de la silhouette, dans une couleur donnée.
+ *
+ * - `inside: false` : le contour pousse vers l'extérieur (cases transparentes
+ *   collées au dessin) ;
+ * - `inside: true` : il mange le bord du dessin (cases colorées collées au vide).
+ *
+ * `thickness` répète l'opération, une passe par pixel d'épaisseur. Le contour
+ * s'arrête au bord de la toile. Renvoie la carte d'origine si rien ne change.
+ */
+export function outlinePixels(
+  doc: Snapshot,
+  color: number,
+  options: { inside?: boolean; thickness?: number } = {}
+): { pixels: Pixels; count: number } {
+  const inside = options.inside ?? false;
+  const passes = Math.max(1, Math.min(8, Math.round(options.thickness ?? 1)));
+  const { width, height, pixels } = doc;
+
+  let current = pixels;
+  let painted = 0;
+  for (let pass = 0; pass < passes; pass++) {
+    // Les voisins sont lus sur l'état d'avant la passe : le contour ne s'épaissit pas de biais
+    const source = current;
+    const next = current.slice() as Pixels;
+    let changed = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const solid = source[i] !== 0;
+        if (inside ? !solid : solid) continue;
+        // Un voisin (8 directions) du côté opposé : le dessin pour l'extérieur, le vide pour l'intérieur
+        let touches = false;
+        for (let dy = -1; dy <= 1 && !touches; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+            if (inside ? source[ny * width + nx] === 0 : source[ny * width + nx] !== 0) {
+              touches = true;
+              break;
+            }
+          }
+        }
+        if (!touches) continue;
+        next[i] = color;
+        changed++;
+      }
+    }
+    if (changed === 0) break;
+    current = next;
+    painted += changed;
+  }
+
+  return painted === 0 ? { pixels, count: 0 } : { pixels: current, count: painted };
 }
 
 /** Nombre de cases d'une valeur exacte */
