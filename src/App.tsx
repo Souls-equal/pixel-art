@@ -52,8 +52,10 @@ import {
   encodeGlb,
   resizeThickness,
   sameThickness,
+  type ModelColorSource,
   type Thickness,
 } from "./lib/model3d";
+import { autoThickness } from "./lib/relief";
 import {
   loadCustomColors,
   loadDrawing,
@@ -165,6 +167,8 @@ export default function App() {
   const [brushThickness, setBrushThickness] = useState(2);
   const [cullFaces, setCullFaces] = useState(true);
   const [modelName, setModelName] = useState("item");
+  const [reliefMax, setReliefMax] = useState(5);
+  const [modelColors, setModelColors] = useState<ModelColorSource>("texture");
 
   const [importSource, setImportSource] = useState<ImportSource | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -511,14 +515,35 @@ export default function App() {
     notify("Modèle remis à plat");
   };
 
+  /** Volume déduit de la forme et des couleurs : bombé, contour mince, accents saillants */
+  const applyRelief = () => {
+    if (!docRef.current.pixels.some((p) => p !== 0)) {
+      notify("Le dessin est vide : rien à bomber", true);
+      return;
+    }
+    record(scene());
+    showThickness(autoThickness(docRef.current, { max: reliefMax }));
+    notify(`Relief appliqué (${reliefMax} px max)`);
+  };
+
   const exportModel = () => {
-    const mesh = buildModel(docRef.current, thicknessRef.current, { cull: cullFaces });
+    const doc = docRef.current;
+    let map = thicknessRef.current;
+    const flat = !map.some((t) => t > 0);
+    if (flat) {
+      // Un modèle sans volume ne produirait rien : on bombe d'office
+      map = autoThickness(doc, { max: reliefMax });
+      record(scene());
+      showThickness(map);
+    }
+    const mesh = buildModel(doc, map, { cull: cullFaces });
     if (mesh.stats.boxes === 0) {
       notify("Aucun pixel extrudé : choisissez une épaisseur et cliquez sur la grille", true);
       return;
     }
     const base = modelName.trim().replace(/\.glb$/i, "").replace(/[\\/:*?"<>|]/g, "-");
-    const blob = new Blob([encodeGlb(mesh, base || "modele")], { type: "model/gltf-binary" });
+    const glb = encodeGlb(mesh, base || "modele", { colors: modelColors });
+    const blob = new Blob([glb], { type: "model/gltf-binary" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -527,7 +552,9 @@ export default function App() {
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    notify(`Modèle .glb exporté (${mesh.stats.boxes} blocs, ${mesh.stats.triangles} triangles)`);
+    notify(
+      `Modèle .glb exporté (${mesh.stats.boxes} blocs, ${mesh.stats.triangles} triangles, 1 matériau)`
+    );
   };
 
   const download = async () => {
@@ -826,6 +853,11 @@ export default function App() {
               onResize={resizeZone}
               thickness={brushThickness}
               onThicknessChange={setBrushThickness}
+              reliefMax={reliefMax}
+              onReliefMaxChange={setReliefMax}
+              onRelief={applyRelief}
+              colorSource={modelColors}
+              onColorSourceChange={setModelColors}
               stats={modelStats}
               cull={cullFaces}
               onCullChange={setCullFaces}

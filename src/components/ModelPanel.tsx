@@ -1,9 +1,9 @@
-import { Box, Layers, TriangleAlert } from "lucide-react";
+import { Box, Layers, Palette, Sparkles, TriangleAlert } from "lucide-react";
 import type { ResizeMode } from "../lib/art";
-import { MAX_THICKNESS, type ModelMesh } from "../lib/model3d";
+import { MAX_THICKNESS, type ModelColorSource, type ModelMesh } from "../lib/model3d";
 import { cn } from "../utils/cn";
 import ZoneSizeForm from "./ZoneSizeForm";
-import { Section, Slider, Toggle, buttonClass, inputClass } from "./ui";
+import { Section, Segmented, Slider, Toggle, buttonClass, inputClass } from "./ui";
 
 const PRESETS = [1, 2, 3, 4, 6, 8];
 
@@ -13,6 +13,11 @@ interface Props {
   onResize: (width: number, height: number, mode: ResizeMode) => void;
   thickness: number;
   onThicknessChange: (v: number) => void;
+  reliefMax: number;
+  onReliefMaxChange: (v: number) => void;
+  onRelief: () => void;
+  colorSource: ModelColorSource;
+  onColorSourceChange: (v: ModelColorSource) => void;
   stats: ModelMesh["stats"];
   cull: boolean;
   onCullChange: (v: boolean) => void;
@@ -29,6 +34,11 @@ export default function ModelPanel({
   onResize,
   thickness,
   onThicknessChange,
+  reliefMax,
+  onReliefMaxChange,
+  onRelief,
+  colorSource,
+  onColorSourceChange,
   stats,
   cull,
   onCullChange,
@@ -80,6 +90,35 @@ export default function ModelPanel({
           <li>· Pot : remplit une zone contiguë</li>
           <li>· Pipette : récupère l'épaisseur d'un pixel</li>
         </ul>
+      </Section>
+
+      <Section title="Relief automatique">
+        <button
+          type="button"
+          onClick={onRelief}
+          className={cn(buttonClass, "flex w-full items-center justify-center gap-2 text-xs")}
+        >
+          <Sparkles className="h-4 w-4" />
+          Bomber selon la forme et les couleurs
+        </button>
+        <div className="mt-3">
+          <Slider
+            label="Relief maximum"
+            display={`${reliefMax} px`}
+            min={2}
+            max={MAX_THICKNESS}
+            value={reliefMax}
+            onChange={onReliefMaxChange}
+          />
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+          Le corps prend du volume là où la forme est large, le contour sombre reste mince, et les
+          gemmes, reflets et dorures ressortent d'un cran. Le pommeau et la garde, plus larges que la
+          poignée, deviennent donc plus épais d'eux-mêmes.
+        </p>
+        <p className="mt-2 text-xs text-zinc-500">
+          Remplaçable à la main ensuite : le crayon d'épaisseur corrige ce que vous voulez.
+        </p>
       </Section>
 
       <Section title="Modèle">
@@ -136,6 +175,20 @@ export default function ModelPanel({
       </Section>
 
       <Section title="Export .glb">
+        <Segmented<ModelColorSource>
+          label="Couleurs du modèle"
+          value={colorSource}
+          onChange={onColorSourceChange}
+          options={[
+            { value: "texture", label: "Texture (1 matériau)" },
+            { value: "vertex", label: "Par sommet" },
+          ]}
+        />
+        <p className="mb-3 mt-1.5 text-xs leading-relaxed text-zinc-500">
+          {colorSource === "texture"
+            ? "Une palette PNG est intégrée au fichier : un seul matériau, donc compatible avec les moteurs limités à 8 matériaux."
+            : "Les couleurs sont portées par les sommets : un seul matériau, aucun fichier image."}
+        </p>
         <label className="text-xs text-zinc-300">
           Nom du fichier
           <input
@@ -155,9 +208,10 @@ export default function ModelPanel({
           <Box className="h-4 w-4" strokeWidth={2.5} />
           Exporter le modèle
         </button>
-        <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-          Fichier glTF binaire (.glb) : un bloc par pixel extrudé, une couleur par matériau. 1 px =
-          1 unité, centré sur l'origine.
+        <p className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-zinc-400">
+          <Palette className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Fichier glTF binaire (.glb) : un bloc par pixel extrudé, un seul matériau. 1 px = 1 unité,
+          centré sur l'origine.
         </p>
       </Section>
     </div>
