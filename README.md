@@ -21,6 +21,17 @@ npm run preview   # prévisualise le build
 
 **Pixel art** (2D) : dessin, calques de couleur, import d'image, export PNG.
 
+### Outils 2D
+
+Crayon (B), Gomme (E), Pot (G), Pipette (I), **Remplacer (C)**, Ligne (L),
+Rectangle (R), Ellipse (O), Déplacer (H). Clic droit = gomme, Alt = pipette.
+
+**Remplacer** : cliquez une case — **toutes** les cases de la même couleur
+prennent la couleur du pinceau, en une seule étape d'historique (Annuler). Clic
+droit : elles deviennent transparentes, de quoi retirer une couleur du dessin
+entier. En mode 3D, le même outil remplace une épaisseur par l'épaisseur
+courante.
+
 **Modèle 3D** : à partir du dessin, on extrude des pixels pour obtenir un item
 en volume (pack de textures, items Minecraft, props…).
 
