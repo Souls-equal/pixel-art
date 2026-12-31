@@ -63,7 +63,7 @@ import {
   type ModelColorSource,
   type Thickness,
 } from "./lib/model3d";
-import { autoThickness } from "./lib/relief";
+import { autoThickness, offsetThickness } from "./lib/relief";
 // TEMPORAIRE : les neuf épées ajoutées à la galerie au démarrage
 import { seedSwordArtworks } from "./lib/swordSeeds";
 import {
@@ -186,6 +186,8 @@ export default function App() {
   const [cullFaces, setCullFaces] = useState(true);
   const [modelName, setModelName] = useState("item");
   const [reliefMax, setReliefMax] = useState(5);
+  /** Décalage global du relief (« Rajouter x partout »), négatif ou positif */
+  const [thicknessShift, setThicknessShift] = useState(1);
   const [modelColors, setModelColors] = useState<ModelColorSource>("texture");
 
   const [importSource, setImportSource] = useState<ImportSource | null>(null);
@@ -694,6 +696,34 @@ export default function App() {
     notify(`Épaisseur ${brushThickness} px appliquée aux pixels colorés`);
   };
 
+  /** « Rajouter x partout » : décale tout le relief, en plus ou en moins */
+  const shiftThickness = () => {
+    if (thicknessShift === 0) return;
+    const doc = docRef.current;
+    const { thickness: next, changed, clamped } = offsetThickness(
+      thicknessRef.current,
+      thicknessShift,
+      { mask: doc.pixels }
+    );
+    if (!changed) {
+      notify(
+        thicknessShift > 0
+          ? `Déjà au maximum (${MAX_THICKNESS} px) : rien à rajouter`
+          : "Tout est déjà à plat : rien à retirer",
+        true
+      );
+      return;
+    }
+    record(scene());
+    showThickness(next);
+    const sign = thicknessShift > 0 ? "+" : "−";
+    notify(
+      `Relief décalé de ${sign}${Math.abs(thicknessShift)} px partout : ${changed} case` +
+        `${changed > 1 ? "s" : ""}` +
+        (clamped > 0 ? ` (${clamped} bloquée${clamped > 1 ? "s" : ""} à la limite)` : "")
+    );
+  };
+
   const flattenAll = () => {
     if (!thicknessRef.current.some((t) => t > 0)) return;
     record(scene());
@@ -1173,6 +1203,9 @@ export default function App() {
               reliefMax={reliefMax}
               onReliefMaxChange={setReliefMax}
               onRelief={applyRelief}
+              reliefShift={thicknessShift}
+              onReliefShiftChange={setThicknessShift}
+              onShiftRelief={shiftThickness}
               reliefClip={reliefClip}
               onCopyRelief={copyRelief}
               onPasteRelief={pasteRelief}

@@ -51,6 +51,13 @@ dans la couleur du pinceau. La **molette** règle l'épaisseur (1 → 8 px, une
 bague par passe) et le bouton **Dedans** place le contour à l'intérieur du
 dessin (il mange alors le bord) plutôt qu'autour. Une seule étape d'historique.
 
+**Rajouter x px partout** (positif ou négatif) : gonfle ou amincit **tout** le
+relief d'un coup — chaque pixel coloré gagne (ou perd) le même nombre de pixels
+d'épaisseur, sans toucher au dessin. Le décalage reste affiché, donc un second
+clic en rajoute encore ; les valeurs restent bornées entre 0 (plat) et 16 px, et
+un message précise combien de cases ont buté sur la limite. Une seule étape
+d'historique (Ctrl+Z).
+
 **Copier / coller le relief** : dans le panneau 3D, « Copier » prend le volume
 du modèle courant (recadré sur la forme, les marges vides ne sont pas copiées),
 « Coller » l'applique au dessin ouvert. On garde ainsi le relief d'une épée pour
