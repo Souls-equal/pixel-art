@@ -32,6 +32,7 @@ import {
   exportPng,
   floodFill,
   countValue,
+  outlinePixels,
   replaceSimilarColors,
   replaceValue,
   similarColorMask,
@@ -81,6 +82,7 @@ const SHORTCUTS: Record<string, Tool> = {
   g: "fill",
   i: "picker",
   c: "replace",
+  t: "outline",
   l: "line",
   r: "rectangle",
   o: "circle",
@@ -206,6 +208,9 @@ export default function App() {
   const [manualZoom, setManualZoom] = useState<number | null>(null);
   /** Tolérance de l'outil Remplacer : écart maximal par canal (molette) */
   const [replaceTolerance, setReplaceTolerance] = useState(0);
+  /** Contour : épaisseur (molette) et sens (bouton « Dedans ») */
+  const [outlineThickness, setOutlineThickness] = useState(1);
+  const [outlineInside, setOutlineInside] = useState(false);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
   /** Gestionnaire de molette courant : zoom, ou tolérance de l'outil Remplacer */
   const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
@@ -254,11 +259,17 @@ export default function App() {
   useEffect(() => {
     wheelRef.current = (e: WheelEvent) => {
       const zoom = e.ctrlKey || e.metaKey;
-      if (!zoom && tool !== "replace") return;
+      const wheelTool = tool === "replace" || tool === "outline";
+      if (!zoom && !wheelTool) return;
       e.preventDefault();
       if (!zoom) {
-        const step = e.shiftKey ? 16 : 4;
-        setReplaceTolerance((t) => clamp(t + (e.deltaY < 0 ? step : -step), 0, 128));
+        const dir = e.deltaY < 0 ? 1 : -1;
+        if (tool === "outline") {
+          setOutlineThickness((t) => clamp(t + dir, 1, 8));
+        } else {
+          const step = e.shiftKey ? 16 : 4;
+          setReplaceTolerance((t) => clamp(t + dir * step, 0, 128));
+        }
         return;
       }
       stepZoom(e.deltaY < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
@@ -361,6 +372,23 @@ export default function App() {
         left: s.scrollLeft,
         top: s.scrollTop,
       };
+      return;
+    }
+    if (tool === "outline") {
+      rememberColor();
+      const { pixels: next, count } = outlinePixels(current, hexToPixel(color), {
+        inside: outlineInside,
+        thickness: outlineThickness,
+      });
+      if (next === current.pixels) {
+        notify("Rien à contourner : le dessin est vide", true);
+        return;
+      }
+      commit({ ...current, pixels: next });
+      notify(
+        `Contour ${outlineInside ? "intérieur" : "extérieur"} de ${outlineThickness} px : ` +
+          `${count} case${count > 1 ? "s" : ""}`
+      );
       return;
     }
     if (tool === "replace") {
@@ -845,6 +873,9 @@ export default function App() {
             showGrid={showGrid}
             onToggleGrid={() => setShowGrid((v) => !v)}
             tolerance={replaceTolerance}
+            outlineInside={outlineInside}
+            onToggleOutlineInside={() => setOutlineInside((v) => !v)}
+            outlineThickness={outlineThickness}
             canUndo={history.past.length > 0}
             canRedo={history.future.length > 0}
             onUndo={undo}

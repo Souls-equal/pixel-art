@@ -2,6 +2,7 @@ import {
   Circle,
   Eraser,
   FlipVertical2,
+  Frame,
   Grid3x3,
   Hand,
   PaintBucket,
@@ -30,6 +31,10 @@ interface ToolbarProps {
   onToggleGrid: () => void;
   /** Tolérance de l'outil Remplacer, affichée sur le bouton */
   tolerance: number;
+  /** Contour : par l'extérieur (par défaut) ou vers l'intérieur */
+  outlineInside: boolean;
+  onToggleOutlineInside: () => void;
+  outlineThickness: number;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -54,6 +59,13 @@ const TOOLS: Array<{
     shortcut: "C",
     icon: Replace,
     hint: "Remplacer (C) — cliquez une case : toutes les cases de cette couleur prennent la couleur du pinceau. Molette : tolérance (couleurs presque identiques). Clic droit : elles deviennent transparentes.",
+  },
+  {
+    id: "outline",
+    label: "Contour",
+    shortcut: "T",
+    icon: Frame,
+    hint: "Contour (T) — cliquez sur la toile : ajoute un contour de la couleur du pinceau autour du dessin. Molette : épaisseur. Bouton « Dedans » : contour vers l'intérieur.",
   },
   { id: "line", label: "Ligne", shortcut: "L", icon: Slash },
   { id: "rectangle", label: "Rectangle", shortcut: "R", icon: Square },
@@ -123,7 +135,9 @@ export default function Toolbar(props: ToolbarProps) {
           icon={t.icon}
           label={t.label}
           title={t.hint ?? `${t.label} (${t.shortcut})`}
-          badge={t.id === "replace" ? props.tolerance : null}
+          badge={
+            t.id === "replace" ? props.tolerance : t.id === "outline" ? props.outlineThickness : null
+          }
           selected={tool === t.id}
           onClick={() => props.onToolChange(t.id)}
         />
@@ -138,6 +152,14 @@ export default function Toolbar(props: ToolbarProps) {
         pressed={shapeFilled}
         disabled={!isShape}
         onClick={props.onToggleShapeFilled}
+      />
+      <ToolButton
+        icon={Frame}
+        label="Dedans"
+        title="Contour vers l'intérieur du dessin plutôt qu'autour"
+        pressed={props.outlineInside}
+        disabled={tool !== "outline"}
+        onClick={props.onToggleOutlineInside}
       />
       <ToolButton
         icon={FlipVertical2}
