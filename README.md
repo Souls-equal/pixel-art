@@ -46,6 +46,13 @@ trait en sortant du dessin, ou pour dessiner une ligne d'un bord à l'autre. Le
 curseur carré du pinceau reste visible même quand il dépasse de la toile. Au
 doigt, le fond continue de faire défiler la vue.
 
+**Miroir et rotation** (barre d'outils, groupe « Miroir H / Miroir V / Tourner ») :
+retourne **tout** le dessin gauche ↔ droite ou haut ↔ bas, ou le fait pivoter d'un
+quart de tour dans un sens ou dans l'autre. La **carte d'épaisseur suit la même
+transformation**, le modèle 3D reste donc aligné sur le pixel art ; une rotation
+échange largeur et hauteur de la zone. Une seule étape d'historique (Ctrl+Z). Le
+bouton **Symétrie** reste à part : il ne concerne que le tracé en cours.
+
 **Contour** : cliquez sur la toile — tout le dessin reçoit un contour de 1 px
 dans la couleur du pinceau. La **molette** règle l'épaisseur (1 → 8 px, une
 bague par passe) et le bouton **Dedans** place le contour à l'intérieur du

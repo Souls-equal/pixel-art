@@ -68,6 +68,7 @@ import {
   type Thickness,
 } from "./lib/model3d";
 import { autoThickness, offsetThickness } from "./lib/relief";
+import { TRANSFORM_LABELS, transformScene, type TransformOp } from "./lib/transform";
 // TEMPORAIRE : les neuf épées ajoutées à la galerie au démarrage
 import { seedSwordArtworks } from "./lib/swordSeeds";
 // Les douze textures de matériaux (512 × 512) ajoutées à la galerie
@@ -763,6 +764,19 @@ export default function App() {
     );
   };
 
+  /** Miroir ou quart de tour sur tout le dessin — relief compris */
+  const transformAll = (op: TransformOp) => {
+    const doc = docRef.current;
+    const next = transformScene(doc, thicknessRef.current, op);
+    commitScene(next.doc, next.thickness);
+    const resized = next.doc.width !== doc.width || next.doc.height !== doc.height;
+    notify(
+      `${TRANSFORM_LABELS[op]}` +
+        (resized ? ` — ${next.doc.width} × ${next.doc.height} px` : "") +
+        " · Ctrl+Z pour annuler"
+    );
+  };
+
   const flattenAll = () => {
     if (thicknessRef.current.every((t) => t === MIN_THICKNESS)) return;
     record(scene());
@@ -1182,6 +1196,7 @@ export default function App() {
             onUndo={undo}
             onRedo={redo}
             onClear={clearCanvas}
+            onTransform={transformAll}
           />
         </aside>
 

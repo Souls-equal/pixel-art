@@ -1,6 +1,7 @@
 import {
   Circle,
   Eraser,
+  FlipHorizontal2,
   FlipVertical2,
   Frame,
   Grid3x3,
@@ -10,6 +11,8 @@ import {
   Pipette,
   Redo2,
   Replace,
+  RotateCcw,
+  RotateCw,
   Slash,
   Square,
   SquareDashed,
@@ -18,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Tool } from "../lib/art";
+import type { TransformOp } from "../lib/transform";
 import { cn } from "../utils/cn";
 
 interface ToolbarProps {
@@ -40,6 +44,8 @@ interface ToolbarProps {
   onUndo: () => void;
   onRedo: () => void;
   onClear: () => void;
+  /** Miroirs et rotations sur tout le dessin */
+  onTransform: (op: TransformOp) => void;
 }
 
 const TOOLS: Array<{
@@ -163,8 +169,8 @@ export default function Toolbar(props: ToolbarProps) {
       />
       <ToolButton
         icon={FlipVertical2}
-        label="Miroir"
-        title="Dessiner en symétrie gauche-droite"
+        label="Symétrie"
+        title="Dessiner en symétrie gauche-droite (trait par trait). Pour retourner tout le dessin, voir « Miroir H » plus bas."
         pressed={props.mirror}
         onClick={props.onToggleMirror}
       />
@@ -176,6 +182,33 @@ export default function Toolbar(props: ToolbarProps) {
         onClick={props.onToggleGrid}
       />
       <ToolButton icon={Trash2} label="Effacer" title="Effacer toute la toile" onClick={props.onClear} />
+
+      <Divider />
+
+      <ToolButton
+        icon={FlipHorizontal2}
+        label="Miroir H"
+        title="Miroir horizontal : retourner tout le dessin gauche ↔ droite (le relief suit)"
+        onClick={() => props.onTransform("flip-h")}
+      />
+      <ToolButton
+        icon={FlipVertical2}
+        label="Miroir V"
+        title="Miroir vertical : retourner tout le dessin haut ↔ bas (le relief suit)"
+        onClick={() => props.onTransform("flip-v")}
+      />
+      <ToolButton
+        icon={RotateCw}
+        label="Tourner ↻"
+        title="Rotation de 90° dans le sens horaire (largeur et hauteur s'échangent)"
+        onClick={() => props.onTransform("rotate-cw")}
+      />
+      <ToolButton
+        icon={RotateCcw}
+        label="Tourner ↺"
+        title="Rotation de 90° dans le sens anti-horaire (largeur et hauteur s'échangent)"
+        onClick={() => props.onTransform("rotate-ccw")}
+      />
 
       <Divider />
 
