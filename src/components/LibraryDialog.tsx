@@ -1,17 +1,38 @@
-import { useEffect, useRef, useState } from "react";
-import { Download, FileBox, FolderOpen, Library, Pencil, Save, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  Download,
+  FileBox,
+  Folder as FolderIcon,
+  FolderInput,
+  FolderOpen,
+  FolderPlus,
+  Layers,
+  Library,
+  Pencil,
+  Save,
+  SquareCheck,
+  Trash2,
+  X,
+} from "lucide-react";
 import { exportPng, type Snapshot } from "../lib/art";
 import { autoThickness } from "../lib/relief";
 import { buildModel, encodeGlb, type Thickness } from "../lib/model3d";
 import {
   artworkFrom,
   deleteArtwork,
+  deleteFolder,
   drawArtworkPreview,
   drawReliefPreview,
   fileSafeName,
   listArtworks,
+  listFolders,
+  moveArtworks,
+  newFolderId,
   saveArtwork,
+  saveFolder,
   type Artwork,
+  type Folder,
 } from "../lib/library";
 import { cn } from "../utils/cn";
 import { buttonClass, inputClass } from "./ui";
@@ -36,6 +57,9 @@ interface Props {
 }
 
 const PREVIEW = 104;
+/** Filtre « toutes les créations » */
+const ALL = "all";
+type Filter = string | null | typeof ALL;
 
 function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -56,6 +80,8 @@ const dateLabel = (ms: number) =>
     minute: "2-digit",
   });
 
+const plural = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+
 export default function LibraryDialog({
   current,
   currentThickness,
@@ -71,15 +97,25 @@ export default function LibraryDialog({
 }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [items, setItems] = useState<Artwork[] | null>(null);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [filter, setFilter] = useState<Filter>(ALL);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Création d'un dossier : champ ouvert en bas de la liste */
+  const [newFolder, setNewFolder] = useState<string | null>(null);
+  /** Renommage d'un dossier, dans la liste */
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  /** Échap dans un champ de dossier : ne pas valider en quittant le champ */
+  const cancelDraft = useRef(false);
 
   useEffect(() => {
     const dialog = dialogRef.current!;
     if (!dialog.open) dialog.showModal();
-    listArtworks()
-      .then((list) => {
+    Promise.all([listArtworks(), listFolders()])
+      .then(([list, fols]) => {
         setItems(list);
+        setFolders(fols);
         setName((n) => n || `Création ${list.length + 1}`);
       })
       .catch(() => {
@@ -88,14 +124,134 @@ export default function LibraryDialog({
       });
   }, []);
 
+  const all = items ?? [];
+  const counts = useMemo(() => {
+    const map = new Map<string, number>();
+    let loose = 0;
+    for (const art of all) {
+      const id = art.folder ?? null;
+      if (id) map.set(id, (map.get(id) ?? 0) + 1);
+      else loose++;
+    }
+    return { map, loose, total: all.length };
+  }, [all]);
+
+  const visible = useMemo(
+    () =>
+      all.filter((art) => {
+        if (filter === ALL) return true;
+        const id = art.folder ?? null;
+        return id === filter;
+      }),
+    [all, filter]
+  );
+
+  const folderName = (id: string | null | undefined) =>
+    folders.find((f) => f.id === id)?.name ?? null;
+
+  /* ---------------- Sélection ---------------- */
+
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const selectAllVisible = () => setSelected(new Set(visible.map((a) => a.id)));
+  const clearSelection = () => setSelected(new Set());
+
+  const changeFilter = (next: Filter) => {
+    setFilter(next);
+    clearSelection();
+  };
+
+  /* ---------------- Dossiers ---------------- */
+
+  const createFolder = async (rawName: string, withSelection: boolean) => {
+    const clean = rawName.trim() || "Nouveau dossier";
+    const folder: Folder = { id: newFolderId(), name: clean, createdAt: Date.now() };
+    setFolders((prev) => [...prev, folder].sort((a, b) => a.name.localeCompare(b.name, "fr")));
+    await saveFolder(folder);
+    if (withSelection && selected.size > 0) {
+      const ids = [...selected];
+      await moveArtworks(ids, folder.id);
+      const moved = new Set(ids);
+      setItems((prev) =>
+        (prev ?? []).map((a) => (moved.has(a.id) ? { ...a, folder: folder.id } : a))
+      );
+      clearSelection();
+      notify(`${plural(ids.length, "création")} rangée${ids.length > 1 ? "s" : ""} dans « ${clean} »`);
+    } else {
+      notify(`Dossier « ${clean} » créé`);
+    }
+    setFilter(folder.id);
+    return folder;
+  };
+
+  const renameFolder = async (folder: Folder, rawName: string) => {
+    const clean = rawName.trim();
+    setRenaming(null);
+    if (!clean || clean === folder.name) return;
+    setFolders((prev) =>
+      prev.map((f) => (f.id === folder.id ? { ...f, name: clean } : f)).sort((a, b) => a.name.localeCompare(b.name, "fr"))
+    );
+    await saveFolder({ ...folder, name: clean });
+    notify(`Dossier renommé en « ${clean} »`);
+  };
+
+  const removeFolder = async (folder: Folder) => {
+    setFolders((prev) => prev.filter((f) => f.id !== folder.id));
+    setItems((prev) => (prev ?? []).map((a) => (a.folder === folder.id ? { ...a, folder: null } : a)));
+    if (filter === folder.id) changeFilter(ALL);
+    await deleteFolder(folder.id);
+    notify(`Dossier « ${folder.name} » supprimé — ses créations sont dans « Sans dossier »`);
+  };
+
+  const moveSelection = async (target: string | null) => {
+    if (selected.size === 0) return;
+    const ids = [...selected];
+    await moveArtworks(ids, target);
+    const moved = new Set(ids);
+    setItems((prev) => (prev ?? []).map((a) => (moved.has(a.id) ? { ...a, folder: target } : a)));
+    clearSelection();
+    notify(
+      `${plural(ids.length, "création")} → ${target ? `« ${folderName(target)} »` : "« Sans dossier »"}`
+    );
+  };
+
+  const removeSelection = async () => {
+    if (selected.size === 0) return;
+    const ids = [...selected];
+    if (!window.confirm(`Supprimer ${plural(ids.length, "création")} ? Cette action est définitive.`))
+      return;
+    for (const id of ids) {
+      await deleteArtwork(id);
+      onDelete(id);
+    }
+    const gone = new Set(ids);
+    setItems((prev) => (prev ?? []).filter((a) => !gone.has(a.id)));
+    clearSelection();
+    notify(`${plural(ids.length, "création")} supprimée${ids.length > 1 ? "s" : ""}`);
+  };
+
+  /* ---------------- Création / ouverture ---------------- */
+
   const saveCurrent = async () => {
     if (busy) return;
     setBusy(true);
-    const art = artworkFrom(current, currentThickness, name || "Sans titre");
+    const target = filter === ALL || filter === null ? null : filter;
+    const art = {
+      ...artworkFrom(current, currentThickness, name || "Sans titre"),
+      folder: target,
+    };
     await saveArtwork(art);
     setItems((prev) => [art, ...(prev ?? []).filter((a) => a.id !== art.id)]);
     setBusy(false);
-    notify(`« ${art.name} » enregistré comme nouvelle création`);
+    notify(
+      `« ${art.name} » enregistré${target ? ` dans « ${folderName(target)} »` : ""} comme nouvelle création`
+    );
     setName(`Création ${(items?.length ?? 0) + 2}`);
     onSavedNew();
   };
@@ -112,6 +268,11 @@ export default function LibraryDialog({
     if (!window.confirm(`Supprimer « ${art.name} » ? Cette action est définitive.`)) return;
     await deleteArtwork(art.id);
     setItems((prev) => (prev ?? []).filter((a) => a.id !== art.id));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.delete(art.id);
+      return next;
+    });
     onDelete(art.id);
     notify("Création supprimée");
   };
@@ -139,6 +300,19 @@ export default function LibraryDialog({
     saveBlob(new Blob([glb], { type: "model/gltf-binary" }), `${fileSafeName(art.name)}.glb`);
   };
 
+  /* ---------------- Rendu ---------------- */
+
+  const rowClass = (active: boolean) =>
+    cn(
+      "flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-semibold transition-colors",
+      active
+        ? "bg-lime-400/15 text-lime-300 ring-1 ring-lime-400/40"
+        : "text-zinc-300 hover:bg-zinc-800"
+    );
+
+  const filterLabel =
+    filter === ALL ? "Toutes les créations" : filter === null ? "Sans dossier" : folderName(filter) ?? "";
+
   return (
     <dialog
       ref={dialogRef}
@@ -164,9 +338,7 @@ export default function LibraryDialog({
             <p className="text-xs text-zinc-400">
               {items === null
                 ? "Chargement…"
-                : items.length === 0
-                  ? "Aucune création enregistrée pour l'instant"
-                  : `${items.length} création${items.length > 1 ? "s" : ""} enregistrée${items.length > 1 ? "s" : ""}`}
+                : `${plural(counts.total, "création")} · ${plural(folders.length, "dossier")}`}
             </p>
           </div>
           <button
@@ -204,130 +376,387 @@ export default function LibraryDialog({
           </button>
           <p className="mt-4 text-xs text-zinc-500">
             {editingLabel === null
-              ? "Le pixel art et son modèle 3D (épaisseurs) sont conservés ensemble."
+              ? filter === ALL || filter === null
+                ? "Le pixel art et son modèle 3D (épaisseurs) sont conservés ensemble."
+                : `Elle sera rangée dans « ${folderName(filter)} ».`
               : "Vous modifiez une création : « Modifier » l'enregistre directement, ce bouton en crée une nouvelle."}
           </p>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
-          {items !== null && items.length === 0 && (
-            <div className="rounded-xl border border-dashed border-zinc-700 p-8 text-center text-sm text-zinc-400">
-              Enregistrez votre dessin avec le bouton ci-dessus : il apparaîtra ici avec son aperçu
-              en pixel art, son volume 3D et ses boutons de téléchargement.
-            </div>
-          )}
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+          {/* Dossiers */}
+          <aside className="flex shrink-0 gap-1 overflow-x-auto border-b border-zinc-800 bg-zinc-950/40 p-2 sm:w-56 sm:flex-col sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-3">
+            <button
+              type="button"
+              onClick={() => changeFilter(ALL)}
+              className={cn(rowClass(filter === ALL), "w-auto shrink-0 sm:w-full")}
+            >
+              <Layers className="h-4 w-4 shrink-0" />
+              <span className="truncate whitespace-nowrap">Toutes</span>
+              <span className="ml-auto tabular-nums opacity-60">{counts.total}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => changeFilter(null)}
+              className={cn(rowClass(filter === null), "w-auto shrink-0 sm:w-full")}
+            >
+              <FolderOpen className="h-4 w-4 shrink-0" />
+              <span className="truncate whitespace-nowrap">Sans dossier</span>
+              <span className="ml-auto tabular-nums opacity-60">{counts.loose}</span>
+            </button>
 
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(228px,1fr))] gap-3">
-            {(items ?? []).map((art) => (
-              <div
-                key={art.id}
-                className="rounded-xl border border-zinc-800 bg-zinc-950 p-2 transition-colors hover:border-zinc-600"
-              >
-                <div className="flex gap-2">
-                  <canvas
-                    ref={(el) => {
-                      if (el) drawArtworkPreview(el, art);
+            {folders.map((folder) => {
+              const active = filter === folder.id;
+              if (renaming?.id === folder.id) {
+                return (
+                  <input
+                    key={folder.id}
+                    autoFocus
+                    value={renaming.name}
+                    spellCheck={false}
+                    aria-label="Nom du dossier"
+                    onChange={(e) => setRenaming({ id: folder.id, name: e.target.value })}
+                    onBlur={(e) => {
+                      const value = e.target.value;
+                      const cancelled = cancelDraft.current;
+                      cancelDraft.current = false;
+                      setRenaming(null);
+                      if (!cancelled) void renameFolder(folder, value);
                     }}
-                    width={PREVIEW}
-                    height={PREVIEW}
-                    aria-label={`Aperçu pixel art de ${art.name}`}
-                    onClick={() => onOpen(art)}
-                    title="Ouvrir dans l'éditeur"
-                    className="h-[104px] w-1/2 cursor-pointer rounded-md bg-[repeating-conic-gradient(#3f3f46_0_25%,#27272a_0_50%)] bg-[length:16px_16px]"
-                  />
-                  <canvas
-                    ref={(el) => {
-                      if (el && art.thickness) drawReliefPreview(el, art, art.thickness);
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                      if (e.key === "Escape") {
+                        cancelDraft.current = true;
+                        setRenaming(null);
+                      }
                     }}
-                    width={PREVIEW}
-                    height={PREVIEW}
-                    aria-label={`Aperçu 3D de ${art.name}`}
-                    onClick={() => onOpen(art)}
-                    title="Ouvrir dans l'éditeur (modèle 3D)"
-                    className="h-[104px] w-1/2 cursor-pointer rounded-md bg-zinc-900"
+                    className={cn(inputClass, "h-8 min-w-0 text-xs")}
                   />
+                );
+              }
+              return (
+                <div key={folder.id} className="group flex w-auto shrink-0 items-center gap-1 sm:w-full">
+                  <button
+                    type="button"
+                    onClick={() => changeFilter(folder.id)}
+                    onDoubleClick={() => setRenaming({ id: folder.id, name: folder.name })}
+                    title="Double-clic pour renommer"
+                    className={cn(rowClass(active), "min-w-0 flex-1")}
+                  >
+                    <FolderIcon className="h-4 w-4 shrink-0" />
+                    <span className="truncate whitespace-nowrap">{folder.name}</span>
+                    <span className="ml-auto tabular-nums opacity-60">
+                      {counts.map.get(folder.id) ?? 0}
+                    </span>
+                  </button>
+                  <div className="ml-1 hidden shrink-0 items-center gap-0.5 sm:flex">
+                    <button
+                      type="button"
+                      onClick={() => setRenaming({ id: folder.id, name: folder.name })}
+                      aria-label={`Renommer ${folder.name}`}
+                      title="Renommer"
+                      className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeFolder(folder)}
+                      aria-label={`Supprimer ${folder.name}`}
+                      title="Supprimer le dossier (les créations sont conservées)"
+                      className="rounded p-1 text-zinc-500 hover:bg-red-500/20 hover:text-red-300"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
+              );
+            })}
 
-                <input
-                  type="text"
-                  value={art.name}
-                  spellCheck={false}
-                  aria-label="Nom de la création"
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setItems((prev) =>
-                      (prev ?? []).map((a) => (a.id === art.id ? { ...a, name: value } : a))
+            {newFolder === null ? (
+              <button
+                type="button"
+                onClick={() => {
+                  cancelDraft.current = false;
+                  setNewFolder("");
+                }}
+                className={cn(
+                  buttonClass,
+                  "mt-1 shrink-0 gap-1 text-xs whitespace-nowrap sm:w-full"
+                )}
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                Nouveau dossier
+              </button>
+            ) : (
+              <input
+                autoFocus
+                value={newFolder}
+                spellCheck={false}
+                placeholder="Nom du dossier"
+                aria-label="Nom du nouveau dossier"
+                onChange={(e) => setNewFolder(e.target.value)}
+                onBlur={(e) => {
+                  const value = e.target.value;
+                  const cancelled = cancelDraft.current;
+                  cancelDraft.current = false;
+                  setNewFolder(null);
+                  if (!cancelled && value.trim()) void createFolder(value, false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Escape") {
+                    cancelDraft.current = true;
+                    setNewFolder(null);
+                  }
+                }}
+                className={cn(inputClass, "mt-1 h-8 min-w-0 text-xs")}
+              />
+            )}
+          </aside>
+
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {/* Barre de sélection */}
+            <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-4 py-2 text-xs text-zinc-400">
+              <span className="font-semibold text-zinc-200">{filterLabel}</span>
+              <span className="tabular-nums">
+                {plural(visible.length, "création")}
+                {selected.size > 0 ? ` · ${selected.size} sélectionnée${selected.size > 1 ? "s" : ""}` : ""}
+              </span>
+              <div className="ml-auto flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={selectAllVisible}
+                  disabled={visible.length === 0}
+                  className={cn(buttonClass, "gap-1 px-2 py-1 text-xs")}
+                >
+                  <SquareCheck className="h-3.5 w-3.5" />
+                  Tout sélectionner
+                </button>
+                {selected.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearSelection}
+                    className={cn(buttonClass, "gap-1 px-2 py-1 text-xs")}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Désélectionner
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {selected.size > 0 && (
+              <div className="flex flex-wrap items-center gap-2 border-b border-lime-400/20 bg-lime-400/5 px-4 py-2 text-xs">
+                <span className="flex items-center gap-1.5 font-semibold text-lime-300">
+                  <Check className="h-4 w-4" strokeWidth={2.5} />
+                  {selected.size} sélectionnée{selected.size > 1 ? "s" : ""}
+                </span>
+                <label className="ml-2 flex items-center gap-1.5 text-zinc-300">
+                  <FolderInput className="h-3.5 w-3.5" />
+                  Déplacer vers
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      e.target.value = "";
+                      if (!value) return;
+                      void moveSelection(value === "none" ? null : value);
+                    }}
+                    aria-label="Déplacer la sélection vers un dossier"
+                    className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 outline-none focus:border-lime-400"
+                  >
+                    <option value="">Choisir…</option>
+                    <option value="none">Sans dossier</option>
+                    {folders.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void createFolder("Nouveau dossier", true).then((folder) =>
+                      setRenaming({ id: folder.id, name: folder.name })
                     );
                   }}
-                  onBlur={(e) => rename(art, e.target.value)}
+                  className={cn(buttonClass, "gap-1 px-2 py-1 text-xs")}
+                  title="Créer un dossier et y ranger la sélection"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" />
+                  Dossier avec la sélection
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void removeSelection()}
                   className={cn(
-                    "mt-2 w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-zinc-100 outline-none hover:border-zinc-700 focus:border-lime-400"
+                    buttonClass,
+                    "ml-auto gap-1 px-2 py-1 text-xs text-red-300 hover:bg-red-500/20 hover:text-red-200"
                   )}
-                />
-                <p className="flex flex-wrap items-center gap-1 px-1 text-[11px] tabular-nums text-zinc-500">
-                  {art.width} × {art.height} px · {dateLabel(art.updatedAt)}
-                  {editingId === art.id && (
-                    <span className="rounded bg-lime-400/15 px-1 font-semibold text-lime-300">
-                      en modification
-                    </span>
-                  )}
-                </p>
-
-                <div className="mt-2 grid grid-cols-2 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onEdit(art)}
-                    className={cn(
-                      buttonClass,
-                      "gap-1 bg-lime-400 text-xs text-zinc-950 hover:bg-lime-300"
-                    )}
-                    title="Modifier cette création : les changements y sont enregistrés directement"
-                  >
-                    <Pencil className="h-3.5 w-3.5" strokeWidth={2.5} />
-                    Modifier
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(art)}
-                    className={cn(buttonClass, "gap-1 text-xs")}
-                    title="Ouvrir une copie dans l'éditeur (la création reste intacte)"
-                  >
-                    <FolderOpen className="h-3.5 w-3.5" />
-                    Ouvrir
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadPng(art)}
-                    className={cn(buttonClass, "gap-1 text-xs")}
-                    title="Télécharger le PNG"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    PNG
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadGlb(art)}
-                    className={cn(buttonClass, "gap-1 text-xs")}
-                    title="Télécharger le modèle .glb"
-                  >
-                    <FileBox className="h-3.5 w-3.5" />
-                    .glb
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => remove(art)}
-                    className={cn(
-                      buttonClass,
-                      "gap-1 text-xs text-red-300 hover:bg-red-500/20 hover:text-red-200"
-                    )}
-                    title="Supprimer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Suppr.
-                  </button>
-                </div>
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Supprimer
+                </button>
               </div>
-            ))}
+            )}
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              {items !== null && visible.length === 0 && (
+                <div className="rounded-xl border border-dashed border-zinc-700 p-8 text-center text-sm text-zinc-400">
+                  {counts.total === 0
+                    ? "Enregistrez votre dessin avec le bouton ci-dessus : il apparaîtra ici avec son aperçu en pixel art, son volume 3D et ses boutons de téléchargement."
+                    : filter === ALL
+                      ? "Aucune création."
+                      : "Ce dossier est vide : sélectionnez des créations puis « Déplacer vers » pour les y ranger."}
+                </div>
+              )}
+
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(228px,1fr))] gap-3">
+                {visible.map((art) => {
+                  const picked = selected.has(art.id);
+                  return (
+                    <div
+                      key={art.id}
+                      className={cn(
+                        "rounded-xl border bg-zinc-950 p-2 transition-colors",
+                        picked
+                          ? "border-lime-400/70 ring-1 ring-lime-400/40"
+                          : "border-zinc-800 hover:border-zinc-600"
+                      )}
+                    >
+                      <div className="relative flex gap-2">
+                        <canvas
+                          ref={(el) => {
+                            if (el) drawArtworkPreview(el, art);
+                          }}
+                          width={PREVIEW}
+                          height={PREVIEW}
+                          aria-label={`Aperçu pixel art de ${art.name}`}
+                          onClick={() => onOpen(art)}
+                          title="Ouvrir dans l'éditeur"
+                          className="h-[104px] w-1/2 cursor-pointer rounded-md bg-[repeating-conic-gradient(#3f3f46_0_25%,#27272a_0_50%)] bg-[length:16px_16px]"
+                        />
+                        <canvas
+                          ref={(el) => {
+                            if (el && art.thickness) drawReliefPreview(el, art, art.thickness);
+                          }}
+                          width={PREVIEW}
+                          height={PREVIEW}
+                          aria-label={`Aperçu 3D de ${art.name}`}
+                          onClick={() => onOpen(art)}
+                          title="Ouvrir dans l'éditeur (modèle 3D)"
+                          className="h-[104px] w-1/2 cursor-pointer rounded-md bg-zinc-900"
+                        />
+                        <label
+                          className={cn(
+                            "absolute left-1 top-1 flex h-6 w-6 cursor-pointer items-center justify-center rounded-md ring-1 transition-colors",
+                            picked
+                              ? "bg-lime-400 text-zinc-950 ring-lime-300"
+                              : "bg-zinc-950/80 text-transparent ring-zinc-600 hover:text-zinc-300"
+                          )}
+                          title={picked ? "Retirer de la sélection" : "Sélectionner"}
+                        >
+                          <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                          <input
+                            type="checkbox"
+                            checked={picked}
+                            onChange={() => toggle(art.id)}
+                            aria-label={`Sélectionner ${art.name}`}
+                            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                          />
+                        </label>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={art.name}
+                        spellCheck={false}
+                        aria-label="Nom de la création"
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setItems((prev) =>
+                            (prev ?? []).map((a) => (a.id === art.id ? { ...a, name: value } : a))
+                          );
+                        }}
+                        onBlur={(e) => rename(art, e.target.value)}
+                        className={cn(
+                          "mt-2 w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-zinc-100 outline-none hover:border-zinc-700 focus:border-lime-400"
+                        )}
+                      />
+                      <p className="flex flex-wrap items-center gap-1 px-1 text-[11px] tabular-nums text-zinc-500">
+                        {art.width} × {art.height} px · {dateLabel(art.updatedAt)}
+                        {art.folder && filter === ALL && (
+                          <span className="rounded bg-zinc-800 px-1 text-zinc-300">
+                            {folderName(art.folder) ?? "dossier supprimé"}
+                          </span>
+                        )}
+                        {editingId === art.id && (
+                          <span className="rounded bg-lime-400/15 px-1 font-semibold text-lime-300">
+                            en modification
+                          </span>
+                        )}
+                      </p>
+
+                      <div className="mt-2 grid grid-cols-2 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onEdit(art)}
+                          className={cn(
+                            buttonClass,
+                            "gap-1 bg-lime-400 text-xs text-zinc-950 hover:bg-lime-300"
+                          )}
+                          title="Modifier cette création : les changements y sont enregistrés directement"
+                        >
+                          <Pencil className="h-3.5 w-3.5" strokeWidth={2.5} />
+                          Modifier
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpen(art)}
+                          className={cn(buttonClass, "gap-1 text-xs")}
+                          title="Ouvrir une copie dans l'éditeur (la création reste intacte)"
+                        >
+                          <FolderOpen className="h-3.5 w-3.5" />
+                          Ouvrir
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadPng(art)}
+                          className={cn(buttonClass, "gap-1 text-xs")}
+                          title="Télécharger le PNG"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          PNG
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadGlb(art)}
+                          className={cn(buttonClass, "gap-1 text-xs")}
+                          title="Télécharger le modèle .glb"
+                        >
+                          <FileBox className="h-3.5 w-3.5" />
+                          .glb
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => remove(art)}
+                          className={cn(
+                            buttonClass,
+                            "col-span-2 gap-1 text-xs text-red-300 hover:bg-red-500/20 hover:text-red-200"
+                          )}
+                          title="Supprimer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Suppr.
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       </div>

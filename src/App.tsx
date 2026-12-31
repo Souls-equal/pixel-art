@@ -23,7 +23,7 @@ import {
 import PixelCanvas from "./components/PixelCanvas";
 import Toolbar from "./components/Toolbar";
 import LibraryDialog from "./components/LibraryDialog";
-import { artworkFrom, saveArtwork, type Artwork } from "./lib/library";
+import { artworkFrom, groupIntoFolder, listArtworks, saveArtwork, type Artwork } from "./lib/library";
 import SidePanel from "./components/SidePanel";
 import ImportDialog from "./components/ImportDialog";
 import ModelPreview from "./components/ModelPreview";
@@ -105,6 +105,31 @@ const SHORTCUTS: Record<string, Tool> = {
   o: "circle",
   h: "pan",
 };
+
+/**
+ * Range une seule fois les créations livrées avec l'app dans des dossiers
+ * (« Épées », « Textures »), pour que la galerie soit déjà organisée.
+ */
+const FOLDERS_KEY = "pixel-studio:folders-v1";
+async function fileSeededArtworks(): Promise<number> {
+  try {
+    if (localStorage.getItem(FOLDERS_KEY)) return 0;
+  } catch {
+    /* stockage refusé */
+  }
+  const arts = await listArtworks();
+  const swords = arts.filter((a) => a.id.startsWith("sword-") && !a.folder).map((a) => a.id);
+  const textures = arts.filter((a) => a.id.startsWith("texture-") && !a.folder).map((a) => a.id);
+  let filed = 0;
+  if (swords.length > 0) filed += await groupIntoFolder("Épées", swords);
+  if (textures.length > 0) filed += await groupIntoFolder("Textures", textures);
+  try {
+    localStorage.setItem(FOLDERS_KEY, "1");
+  } catch {
+    /* sans stockage local, le drapeau ne sert à rien */
+  }
+  return filed;
+}
 
 /* ---------------- Historique ---------------- */
 
@@ -933,39 +958,26 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [doc, thickness, ready]);
 
-  // Les douze textures arrivent dans la galerie au premier lancement
+  // Créations livrées avec l'app : épées, textures, puis rangement en dossiers
   useEffect(() => {
     let cancelled = false;
-    // Différé : douze images de 512 × 512 à décoder et stocker, l'app reste fluide
+    // Différé : décodage et stockage d'images lourdes, l'app reste fluide
     const start = window.setTimeout(() => {
-      seedTextureArtworks()
-        .then((added) => {
-          if (cancelled || !added) return;
-          notify(`${added} textures 512 × 512 ajoutées à « Mes créations »`);
-        })
-        .catch(() => {
-          /* décodage ou galerie indisponible : on ne bloque pas l'app */
-        });
-    }, 1500);
+      void (async () => {
+        const swords = await seedSwordArtworks().catch(() => 0);
+        if (cancelled) return;
+        if (swords > 0) notify(`${swords} épées ajoutées à « Mes créations » (temporaire)`);
+        const textures = await seedTextureArtworks().catch(() => 0);
+        if (cancelled) return;
+        if (textures > 0) notify(`${textures} textures 512 × 512 ajoutées à « Mes créations »`);
+        const filed = await fileSeededArtworks().catch(() => 0);
+        if (cancelled || filed === 0) return;
+        notify(`${filed} créations rangées dans « Épées » et « Textures »`);
+      })();
+    }, 1200);
     return () => {
       cancelled = true;
       window.clearTimeout(start);
-    };
-  }, [notify]);
-
-  // TEMPORAIRE : les neuf épées arrivent dans la galerie au premier lancement
-  useEffect(() => {
-    let cancelled = false;
-    seedSwordArtworks()
-      .then((added) => {
-        if (cancelled || !added) return;
-        notify(`${added} épées ajoutées à « Mes créations » (temporaire)`);
-      })
-      .catch(() => {
-        /* galerie indisponible : tant pis, on ne bloque pas l'app */
-      });
-    return () => {
-      cancelled = true;
     };
   }, [notify]);
 

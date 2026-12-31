@@ -134,6 +134,24 @@ et sa date.
   sans volume est bombé automatiquement pour l'export `.glb`.
 - **Suppr.** efface définitivement (avec confirmation).
 
+### Dossiers et sélection de groupe
+
+La galerie se range en **dossiers** (colonne de gauche) : « Toutes », « Sans
+dossier », puis les dossiers créés. Un dossier s'ajoute avec **Nouveau
+dossier**, se renomme par double-clic (ou le crayon) et se supprime sans perdre
+son contenu — ses créations repassent simplement en « Sans dossier ». Les
+compteurs suivent, et un dessin enregistré depuis un dossier y est rangé
+directement.
+
+Chaque carte a une **case à cocher** : on sélectionne autant de créations qu'on
+veut, puis la barre de sélection propose **Déplacer vers** un dossier (ou « Sans
+dossier »), **Dossier avec la sélection** (créé et nommé aussitôt) et
+**Supprimer** la sélection. « Tout sélectionner » prend toutes les créations
+affichées dans le filtre courant.
+
+Au premier lancement, les créations livrées avec l'app sont rangées une fois
+dans « Épées » et « Textures ».
+
 Tout est stocké dans IndexedDB (`pixel-studio` → `artworks`) : les tableaux de
 pixels et d'épaisseurs y sont gardés tels quels, sans encodage, et une toile de
 512 × 512 tient sans problème. Le dessin en cours continue d'être sauvegardé
