@@ -39,6 +39,13 @@ l'augmenter ou la diminuer (Shift pour aller plus vite, 0 → 128 d'écart maxim
 par canal). Les cases concernées s'allument en vert au survol, avant le clic, et
 la valeur courante s'affiche sur le bouton de l'outil.
 
+**Peindre sans être bloqué par le bord** : un geste peut commencer sur le fond
+sombre autour de la toile et la traverser — indispensable avec un gros pinceau
+(on clique à côté du bord, le débordement peint les cases du bord), pour finir un
+trait en sortant du dessin, ou pour dessiner une ligne d'un bord à l'autre. Le
+curseur carré du pinceau reste visible même quand il dépasse de la toile. Au
+doigt, le fond continue de faire défiler la vue.
+
 **Contour** : cliquez sur la toile — tout le dessin reçoit un contour de 1 px
 dans la couleur du pinceau. La **molette** règle l'épaisseur (1 → 8 px, une
 bague par passe) et le bouton **Dedans** place le contour à l'intérieur du

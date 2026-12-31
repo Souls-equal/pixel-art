@@ -215,6 +215,10 @@ export default function App() {
   const [outlineThickness, setOutlineThickness] = useState(1);
   const [outlineInside, setOutlineInside] = useState(false);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
+  /** Curseur du pinceau quand la souris est sur le fond du workspace */
+  const [padCell, setPadCell] = useState<{ x: number; y: number } | null>(null);
+  /** Identifiant du pointeur qui a commencé son geste sur le fond du workspace */
+  const padStrokeRef = useRef<number | null>(null);
   /** Galerie des créations enregistrées */
   const [libraryOpen, setLibraryOpen] = useState(false);
   /** Gestionnaire de molette courant : zoom, ou tolérance de l'outil Remplacer */
@@ -380,6 +384,8 @@ export default function App() {
       return;
     }
     if (tool === "outline") {
+      // Hors de la toile (clic sur le fond), le contour global n'a pas de sens
+      if (x < 0 || y < 0 || x >= current.width || y >= current.height) return;
       rememberColor();
       const { pixels: next, count } = outlinePixels(current, hexToPixel(color), {
         inside: outlineInside,
@@ -544,6 +550,71 @@ export default function App() {
     else if (!samePixels(s.before.pixels, docRef.current.pixels)) {
       record({ doc: s.before, thickness: s.beforeThickness });
     }
+  };
+
+  /* ---------------- Gestes depuis le fond du workspace ---------------- */
+
+  /**
+   * Case visée à partir des coordonnées écran, sans borne : une case hors de la
+   * toile est valide (le pinceau déborde, `paint` découpe le tracé).
+   */
+  const cellFromClient = (clientX: number, clientY: number) => {
+    const el = canvasRef.current;
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const { width, height } = docRef.current;
+    return {
+      x: Math.floor(((clientX - r.left) / r.width) * width),
+      y: Math.floor(((clientY - r.top) / r.height) * height),
+    };
+  };
+
+  /** N'actualise le curseur que si la case change : pas de rendu par pixel */
+  const showPadCell = (cell: { x: number; y: number }) =>
+    setPadCell((prev) => (prev && prev.x === cell.x && prev.y === cell.y ? prev : cell));
+
+  const handleHover = (cell: { x: number; y: number } | null) => {
+    setHoverCell(cell);
+    // La toile reprend la main dès que la souris la survole
+    setPadCell(null);
+  };
+
+  /**
+   * Un geste peut commencer sur le fond (la zone sombre autour de la toile) :
+   * avec un gros pinceau, on doit pouvoir cliquer à côté du bord et peindre
+   * quand même, et continuer le trait en sortant du dessin.
+   */
+  const handlePadDown = (e: React.PointerEvent) => {
+    if (e.target === canvasRef.current) return; // la toile a son propre gestionnaire
+    if (e.pointerType === "touch") return; // au doigt, le fond sert à faire défiler
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+    const cell = cellFromClient(e.clientX, e.clientY);
+    if (!cell) return;
+    if (e.button === 1) e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    padStrokeRef.current = e.pointerId;
+    showPadCell(cell);
+    handleDown(cell.x, cell.y, e);
+  };
+
+  const handlePadMove = (e: React.PointerEvent) => {
+    if (e.target === canvasRef.current) return; // événements qui remontent de la toile
+    const cell = cellFromClient(e.clientX, e.clientY);
+    if (!cell) return;
+    showPadCell(cell);
+    if (padStrokeRef.current === e.pointerId) handleMove(cell.x, cell.y, e);
+  };
+
+  const handlePadUp = (cancelled: boolean) => {
+    if (padStrokeRef.current === null) return;
+    padStrokeRef.current = null;
+    handleUp(cancelled);
+  };
+
+  const handlePadLeave = () => {
+    if (padStrokeRef.current !== null) return;
+    setPadCell(null);
   };
 
   /* ---------------- Actions ---------------- */
@@ -920,7 +991,18 @@ export default function App() {
         <main className="flex h-[68vh] shrink-0 flex-col lg:h-auto lg:min-w-0 lg:flex-1 lg:shrink">
           <div className={cn("flex min-h-0 flex-1", mode === "3d" && "flex-col xl:flex-row")}>
             <div ref={scrollRef} className="dot-grid min-h-0 flex-1 overflow-auto">
-              <div className="flex min-h-full w-max min-w-full items-center justify-center p-6">
+              <div
+                className={cn(
+                  "flex min-h-full w-max min-w-full select-none items-center justify-center p-6",
+                  tool === "pan" ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"
+                )}
+                onPointerDown={handlePadDown}
+                onPointerMove={handlePadMove}
+                onPointerUp={() => handlePadUp(false)}
+                onPointerCancel={() => handlePadUp(true)}
+                onPointerLeave={handlePadLeave}
+                onContextMenu={(e) => e.preventDefault()}
+              >
                 <PixelCanvas
                   ref={canvasRef}
                   doc={doc}
@@ -933,7 +1015,8 @@ export default function App() {
                   thickness={mode === "3d" ? thickness : null}
                   highlight={replacePreview?.mask ?? null}
                   note={replaceNote}
-                  onHover={setHoverCell}
+                  hoverCell={padCell}
+                  onHover={handleHover}
                   onDown={handleDown}
                   onMove={handleMove}
                   onUp={handleUp}

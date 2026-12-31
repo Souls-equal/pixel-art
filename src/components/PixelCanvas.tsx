@@ -20,6 +20,8 @@ interface PixelCanvasProps {
   highlight?: Uint8Array | null;
   /** Bulle affichée à côté du curseur */
   note?: string | null;
+  /** Curseur imposé par l'extérieur (toile survolée depuis le fond du workspace) */
+  hoverCell?: { x: number; y: number } | null;
   onHover?: (cell: { x: number; y: number } | null) => void;
   onDown: (x: number, y: number, e: React.PointerEvent) => void;
   onMove: (x: number, y: number, e: React.PointerEvent) => void;
@@ -46,6 +48,7 @@ export default function PixelCanvas({
   thickness,
   highlight = null,
   note = null,
+  hoverCell = null,
   onHover,
   onDown,
   onMove,
@@ -57,7 +60,13 @@ export default function PixelCanvas({
   const veilDataRef = useRef<{ key: string; data: ImageData } | null>(null);
   const markRef = useRef<HTMLCanvasElement | null>(null);
   const markDataRef = useRef<{ key: string; data: ImageData } | null>(null);
-  const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+  const [innerHover, setInnerHover] = useState<{ x: number; y: number } | null>(null);
+  // Le curseur peut venir de la toile (souris sur le dessin) ou du fond du
+  // workspace quand le geste a commencé en dehors : on garde une seule bulle
+  const hover = hoverCell ?? innerHover;
+  /** Cellule réellement dans la toile : au-delà, pas de valeur à lire */
+  const insideHover =
+    hover && hover.x >= 0 && hover.y >= 0 && hover.x < width && hover.y < height ? hover : null;
 
   // Le canvas a une résolution de 1 pixel par case ; le CSS l'agrandit
   useLayoutEffect(() => {
@@ -120,7 +129,8 @@ export default function PixelCanvas({
   return (
     <div
       className={cn(
-        "relative shrink-0 overflow-hidden shadow-[0_0_0_1px_rgba(255,255,255,0.12)]",
+        // Pas d'overflow hidden : le curseur du pinceau doit déborder de la toile
+        "relative shrink-0 shadow-[0_0_0_1px_rgba(255,255,255,0.12)]",
         !visible && "invisible"
       )}
       style={{
@@ -154,8 +164,8 @@ export default function PixelCanvas({
         }}
         onPointerMove={(e) => {
           const { x, y } = cellAt(e);
-          if (e.pointerType !== "touch" && (hover?.x !== x || hover?.y !== y)) {
-            setHover({ x, y });
+          if (e.pointerType !== "touch" && (innerHover?.x !== x || innerHover?.y !== y)) {
+            setInnerHover({ x, y });
             onHover?.({ x, y });
           }
           onMove(x, y, e);
@@ -163,7 +173,7 @@ export default function PixelCanvas({
         onPointerUp={() => onUp(false)}
         onPointerCancel={() => onUp(true)}
         onPointerLeave={() => {
-          setHover(null);
+          setInnerHover(null);
           onHover?.(null);
         }}
         onContextMenu={(e) => e.preventDefault()}
@@ -189,28 +199,28 @@ export default function PixelCanvas({
         />
       )}
 
-      {note && hover && (
+      {note && insideHover && (
         <div
           className="pointer-events-none absolute whitespace-nowrap rounded bg-zinc-950/90 px-1 py-0.5 text-[10px] font-semibold tabular-nums text-lime-300 ring-1 ring-zinc-700"
           style={{
-            left: Math.min(hover.x * zoom + zoom, width * zoom - 96),
-            top: Math.max(0, hover.y * zoom - 16),
+            left: Math.min(insideHover.x * zoom + zoom, width * zoom - 96),
+            top: Math.max(0, insideHover.y * zoom - 16),
           }}
         >
           {note}
         </div>
       )}
 
-      {thickness && hover && zoom >= 2 && (
+      {thickness && insideHover && zoom >= 2 && (
         <div
           className="pointer-events-none absolute whitespace-nowrap rounded bg-zinc-950/90 px-1 py-0.5 text-[10px] font-semibold tabular-nums text-lime-300 ring-1 ring-zinc-700"
           style={{
-            left: Math.min(hover.x * zoom, width * zoom - 46),
-            top: Math.max(0, hover.y * zoom - 16),
+            left: Math.min(insideHover.x * zoom, width * zoom - 46),
+            top: Math.max(0, insideHover.y * zoom - 16),
           }}
         >
-          {thickness[hover.y * width + hover.x] > 0
-            ? `ép. ${thickness[hover.y * width + hover.x]}`
+          {thickness[insideHover.y * width + insideHover.x] > 0
+            ? `ép. ${thickness[insideHover.y * width + insideHover.x]}`
             : "plat"}
         </div>
       )}
