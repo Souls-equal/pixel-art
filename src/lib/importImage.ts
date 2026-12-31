@@ -6,6 +6,12 @@ import { hexToRgb, packRgb, type Pixels } from "./art";
 
 export type FitMode = "contain" | "cover" | "stretch";
 export type ColorMode = "all" | "reduce" | "palette";
+/**
+ * smooth : interpolation douce (photos)
+ * nearest : pixel le plus proche (pixel art déjà à la bonne échelle)
+ * block : couleur dominante du carré source (pixel art réduit, JPEG…) — aucun dégradé
+ */
+export type Sampling = "smooth" | "nearest" | "block";
 
 /** Partie de l'image source à importer, exprimée en fractions (0 → 1) */
 export interface ImportCrop {
@@ -32,7 +38,7 @@ export interface ImportGeometry {
   flipY: boolean;
   /** Côté d'un bloc, en pixels de la zone */
   block: number;
-  smooth: boolean;
+  sampling: Sampling;
 }
 
 export interface ImportColors {
@@ -57,7 +63,7 @@ export const DEFAULT_GEOMETRY: ImportGeometry = {
   flipX: false,
   flipY: false,
   block: 1,
-  smooth: true,
+  sampling: "block",
 };
 
 /* ------------------------------------------------------------------ */
@@ -143,6 +149,170 @@ export function normalizeCrop(crop: ImportCrop, min = 0.01): ImportCrop {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/*  Détection de la grille d'origine                                   */
+/* ------------------------------------------------------------------ */
+
+export interface ScaleGuess {
+  /** Taille d'un pixel d'origine, en pixels de l'image (fractionnaire) */
+  scale: number;
+  /** 0 → 1 : netteté de la détection */
+  confidence: number;
+  /** Nombre de frontières analysées */
+  edges: number;
+}
+
+/** Facteur de réduction maximal reconnu */
+const MAX_SCALE = 24;
+
+const clampInt = (v: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, Math.round(v)));
+
+/** Colonnes/lignes où la couleur change nettement */
+function edgePeaks(profile: Float64Array): number[] {
+  const n = profile.length;
+  if (n < 8) return [];
+  let max = 0;
+  let sum = 0;
+  for (let i = 2; i < n - 2; i++) {
+    max = Math.max(max, profile[i]);
+    sum += profile[i];
+  }
+  const threshold = Math.max((sum / n) * 2.5, max * 0.12);
+  const peaks: number[] = [];
+  for (let i = 2; i < n - 2; i++) {
+    if (profile[i] >= profile[i - 1] && profile[i] >= profile[i + 1] && profile[i] > threshold) {
+      peaks.push(i);
+    }
+  }
+  return peaks;
+}
+
+/** 1 = toutes les frontières tombent sur la même phase modulo `scale` */
+function alignment(peaks: number[], scale: number): number {
+  if (peaks.length === 0) return 0;
+  let re = 0;
+  let im = 0;
+  for (const p of peaks) {
+    const phase = ((p / scale) % 1) * Math.PI * 2;
+    re += Math.cos(phase);
+    im += Math.sin(phase);
+  }
+  return Math.hypot(re, im) / peaks.length;
+}
+
+/**
+ * Estime la taille d'un pixel d'origine dans l'image (ex. une planche d'épées
+ * 32 × 32 exportée en 208 px → ≈ 6,5).
+ *
+ * Les frontières de couleur d'un pixel art agrandi tombent toutes sur la même
+ * grille : on repère les colonnes/lignes de frontière, puis on cherche la
+ * période — non entière — qui les aligne le mieux. Un facteur entier pair est
+ * écarté au profit de son double quand l'alignement tient (2 px valent alors
+ * 1 pixel d'origine).
+ */
+export function detectPixelScale(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number
+): ScaleGuess {
+  const colEdges = new Float64Array(width);
+  const rowEdges = new Float64Array(height);
+  for (let y = 1; y < height; y++) {
+    for (let x = 1; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const l = i - 4;
+      const u = i - width * 4;
+      colEdges[x] +=
+        Math.abs(data[i] - data[l]) +
+        Math.abs(data[i + 1] - data[l + 1]) +
+        Math.abs(data[i + 2] - data[l + 2]);
+      rowEdges[y] +=
+        Math.abs(data[i] - data[u]) +
+        Math.abs(data[i + 1] - data[u + 1]) +
+        Math.abs(data[i + 2] - data[u + 2]);
+    }
+  }
+
+  const cols = edgePeaks(colEdges);
+  const rows = edgePeaks(rowEdges);
+  const edges = cols.length + rows.length;
+  if (edges < 10) return { scale: 1, confidence: 0, edges };
+
+  // Les deux axes doivent s'accorder : une grille est carrée
+  const score = (s: number) => Math.min(alignment(cols, s), alignment(rows, s));
+  let scale = 1.5;
+  let confidence = 0;
+  for (let s = 1.5; s <= MAX_SCALE + 0.001; s += 0.05) {
+    const c = score(s);
+    if (c > confidence) {
+      confidence = c;
+      scale = s;
+    }
+  }
+
+  // Une échelle entière divise toujours la vraie : on double tant que ça tient
+  const base = confidence;
+  for (let s = scale * 2; s <= MAX_SCALE + 0.001; s *= 2) {
+    const c = score(s);
+    if (c < 0.82 * base) break;
+    scale = s;
+    confidence = c;
+  }
+
+  return { scale: Math.round(scale * 100) / 100, confidence, edges };
+}
+
+export interface NativeSize {
+  width: number;
+  height: number;
+  /** Taille d'un pixel d'origine dans l'image */
+  scale: number;
+  confidence: number;
+}
+
+/**
+ * Résolution d'origine du pixel art contenu dans la sélection, estimée sur
+ * l'image à pleine échelle. `null` si la sélection ne ressemble pas à du
+ * pixel art (photo, dégradé, bruit).
+ */
+export function guessNativeSize(
+  src: ImportSource,
+  crop: ImportCrop,
+  turns = 0,
+  max = 512
+): NativeSize | null {
+  const level = src.levels[0];
+  const fx = level.width / src.width;
+  const fy = level.height / src.height;
+  const w = Math.max(1, Math.round(crop.w * src.width));
+  const h = Math.max(1, Math.round(crop.h * src.height));
+  const win = Math.min(1024, Math.round(w * fx), Math.round(h * fy));
+  if (win < 16) return null;
+
+  const x0 = clampInt(crop.x * src.width * fx + (w * fx - win) / 2, 0, level.width - win);
+  const y0 = clampInt(crop.y * src.height * fy + (h * fy - win) / 2, 0, level.height - win);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = win;
+  canvas.height = win;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(level, x0, y0, win, win, 0, 0, win, win);
+  const { scale, confidence, edges } = detectPixelScale(
+    ctx.getImageData(0, 0, win, win).data,
+    win,
+    win
+  );
+  if (edges < 10 || confidence < 0.6 || scale < 1.2) return null;
+
+  const width = clampInt(w / scale, 1, max);
+  const height = clampInt(h / scale, 1, max);
+  return turns % 2 === 1
+    ? { width: height, height: width, scale, confidence }
+    : { width, height, scale, confidence };
+}
+
 export function sampleImage(
   src: ImportSource,
   g: ImportGeometry,
@@ -151,15 +321,22 @@ export function sampleImage(
 ): Sampled {
   const cols = Math.ceil(width / g.block);
   const rows = Math.ceil(height / g.block);
-  const canvas = document.createElement("canvas");
-  canvas.width = cols;
-  canvas.height = rows;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 
   // La sélection remplace l'image : tout le reste du cadrage s'applique à l'intérieur
   const crop = g.crop ?? FULL_CROP;
   const cropW = Math.max(1, crop.w * src.width);
   const cropH = Math.max(1, crop.h * src.height);
+
+  // En mode « bloc », on rend plus fin que la zone pour voter sur chaque carré source
+  const detail =
+    g.sampling === "block"
+      ? Math.min(8, Math.max(1, Math.ceil(Math.max(cropW / cols, cropH / rows))))
+      : 1;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = cols * detail;
+  canvas.height = rows * detail;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 
   const sideways = g.turns % 2 === 1;
   const iw = sideways ? cropH : cropW;
@@ -178,15 +355,16 @@ export function sampleImage(
   const drawH = sideways ? boxW : boxH;
 
   let level = src.levels[0];
-  if (g.smooth) {
+  if (g.sampling === "smooth") {
+    // Sous-échantillonner depuis une version déjà réduite évite l'aliasing
     for (const l of src.levels) {
       if (l.width >= drawW / g.block && l.height >= drawH / g.block) level = l;
     }
   }
 
-  ctx.imageSmoothingEnabled = g.smooth;
+  ctx.imageSmoothingEnabled = g.sampling === "smooth";
   ctx.imageSmoothingQuality = "high";
-  ctx.scale(1 / g.block, 1 / g.block);
+  ctx.scale(detail / g.block, detail / g.block);
   ctx.translate(left + boxW / 2, top + boxH / 2);
   ctx.scale(g.flipX ? -1 : 1, g.flipY ? -1 : 1);
   ctx.rotate((g.turns * Math.PI) / 2);
@@ -202,7 +380,78 @@ export function sampleImage(
     drawH
   );
 
-  return { cols, rows, data: ctx.getImageData(0, 0, cols, rows).data };
+  const fine = ctx.getImageData(0, 0, cols * detail, rows * detail).data;
+  if (detail === 1) return { cols, rows, data: fine };
+  return { cols, rows, data: dominantColors(fine, cols, rows, detail) };
+}
+
+const BUCKETS = 16;
+
+/**
+ * Une couleur par case : celle du plus grand groupe de pixels du carré source.
+ * Les couleurs proches sont regroupées (3 bits perdus par canal) pour absorber
+ * le bruit d'un JPEG sans jamais mélanger deux teintes distinctes.
+ */
+function dominantColors(
+  data: Uint8ClampedArray,
+  cols: number,
+  rows: number,
+  detail: number
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(cols * rows * 4);
+  const stride = cols * detail;
+  const keys = new Int32Array(BUCKETS);
+  const counts = new Int32Array(BUCKETS);
+  const sums = new Float32Array(BUCKETS * 3);
+
+  for (let cy = 0; cy < rows; cy++) {
+    for (let cx = 0; cx < cols; cx++) {
+      let used = 0;
+      let opaque = 0;
+      for (let y = 0; y < detail; y++) {
+        const row = (cy * detail + y) * stride;
+        for (let x = 0; x < detail; x++) {
+          const i = (row + cx * detail + x) * 4;
+          if (data[i + 3] < 128) continue;
+          opaque++;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+          let k = -1;
+          for (let c = 0; c < used; c++) {
+            if (keys[c] === key) {
+              k = c;
+              break;
+            }
+          }
+          if (k < 0) {
+            if (used === BUCKETS) continue;
+            k = used++;
+            keys[k] = key;
+            counts[k] = 0;
+            sums[k * 3] = sums[k * 3 + 1] = sums[k * 3 + 2] = 0;
+          }
+          counts[k]++;
+          sums[k * 3] += r;
+          sums[k * 3 + 1] += g;
+          sums[k * 3 + 2] += b;
+        }
+      }
+
+      const o = (cy * cols + cx) * 4;
+      // Une case majoritairement transparente reste transparente
+      if (!used || opaque * 2 < detail * detail) continue;
+      let best = 0;
+      for (let c = 1; c < used; c++) if (counts[c] > counts[best]) best = c;
+      const n = counts[best];
+      out[o] = Math.round(sums[best * 3] / n);
+      out[o + 1] = Math.round(sums[best * 3 + 1] / n);
+      out[o + 2] = Math.round(sums[best * 3 + 2] / n);
+      out[o + 3] = 255;
+    }
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */

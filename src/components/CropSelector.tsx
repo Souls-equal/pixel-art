@@ -4,6 +4,7 @@ import {
   insideCrop,
   moveCrop,
   resizeCrop,
+  snapCrop,
   type CropEdge,
   type CropMode,
   type CropPoint,
@@ -25,6 +26,8 @@ interface Props {
   crop: ImportCrop;
   /** Proportions imposées (largeur / hauteur, en pixels de l'image) ou `null` */
   aspect: number | null;
+  /** Grille d'alignement (en fractions), pour une réduction entière */
+  grid?: { x: number; y: number } | null;
   onChange: (crop: ImportCrop) => void;
 }
 
@@ -39,7 +42,7 @@ const HANDLES: Array<{ edge: CropEdge; position: string; cursor: string }> = [
   { edge: "w", position: "left-0 top-1/2", cursor: "ew-resize" },
 ];
 
-export default function CropSelector({ source, crop, aspect, onChange }: Props) {
+export default function CropSelector({ source, crop, aspect, grid = null, onChange }: Props) {
   const paneRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pane, setPane] = useState({ w: 0, h: 0 });
@@ -79,6 +82,9 @@ export default function CropSelector({ source, crop, aspect, onChange }: Props) 
   /** Contrainte de proportions dans l'espace des fractions : w = k × h */
   const k = aspect ? (aspect * source.height) / source.width : null;
 
+  /** Toute modification passe par la grille d'alignement si elle est active */
+  const emit = (next: ImportCrop) => onChange(snapCrop(next, grid));
+
   const point = (e: React.PointerEvent): CropPoint => {
     const r = canvasRef.current!.getBoundingClientRect();
     return {
@@ -95,7 +101,7 @@ export default function CropSelector({ source, crop, aspect, onChange }: Props) 
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = { mode, anchor: p, start: crop, previous: crop, moved: false };
     // Un glissement dans l'image trace une nouvelle sélection
-    if (mode === "new") onChange(cropFromDrag(p, p, k));
+    if (mode === "new") emit(cropFromDrag(p, p, k));
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
@@ -104,11 +110,11 @@ export default function CropSelector({ source, crop, aspect, onChange }: Props) 
     const p = point(e);
     drag.moved = true;
     if (drag.mode === "move") {
-      onChange(moveCrop(drag.start, p.x - drag.anchor.x, p.y - drag.anchor.y));
+      emit(moveCrop(drag.start, p.x - drag.anchor.x, p.y - drag.anchor.y));
     } else if (drag.mode === "new") {
-      onChange(cropFromDrag(drag.anchor, p, k));
+      emit(cropFromDrag(drag.anchor, p, k));
     } else {
-      onChange(resizeCrop(drag.start, drag.mode, p, k));
+      emit(resizeCrop(drag.start, drag.mode, p, k));
     }
   };
 
@@ -128,7 +134,7 @@ export default function CropSelector({ source, crop, aspect, onChange }: Props) 
       (e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0) * step;
     if (!dx && !dy) return;
     e.preventDefault();
-    onChange(
+    emit(
       e.shiftKey
         ? insideCrop({ ...crop, w: crop.w + dx, h: crop.h + dy })
         : moveCrop(crop, dx, dy)

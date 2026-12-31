@@ -1,5 +1,13 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FlipVertical2, FlipHorizontal2, LocateFixed, Pipette, RotateCw, X } from "lucide-react";
+import {
+  FlipVertical2,
+  FlipHorizontal2,
+  LocateFixed,
+  Pipette,
+  RotateCw,
+  ScanSearch,
+  X,
+} from "lucide-react";
 import {
   MAX_SIZE,
   PALETTES,
@@ -15,15 +23,18 @@ import {
   FULL_CROP,
   colorize,
   cropToSourceSize,
+  guessNativeSize,
   normalizeCrop,
   sampleImage,
   type ImportColors,
   type ImportCrop,
   type ImportGeometry,
   type ImportSource,
+  type NativeSize,
+  type Sampling,
 } from "../lib/importImage";
 import CropSelector from "./CropSelector";
-import { centerCrop, cropAspect, sizeForAspect, squareCrop } from "../lib/crop";
+import { centerCrop, cropAspect, sizeForAspect, snapCrop, squareCrop } from "../lib/crop";
 import { cn } from "../utils/cn";
 import { ColorWell, Section, Segmented, Slider, Toggle, buttonClass, inputClass } from "./ui";
 
@@ -38,9 +49,16 @@ interface CustomSize {
   height: number;
 }
 
+interface IntegerReduction {
+  on: boolean;
+  /** 1 pixel du résultat = factor × factor pixels de l'image */
+  factor: number;
+}
+
 interface Settings {
   zone: ZoneMode;
   custom: CustomSize;
+  integer: IntegerReduction;
   geometry: ImportGeometry;
   colors: ImportColors;
   placement: "replace" | "over";
@@ -56,6 +74,7 @@ const DEFAULTS = (current: Snapshot): Settings => ({
     width: current.width,
     height: current.height,
   },
+  integer: { on: false, factor: 2 },
   geometry: DEFAULT_GEOMETRY,
   colors: {
     ...NEUTRAL,
@@ -79,9 +98,22 @@ function customSize(s: Settings, src: ImportSource) {
   return sizeForAspect(cropAspect(src, s.geometry.crop, s.geometry.turns), s.custom.longest);
 }
 
+function gridOf(s: Settings, src: ImportSource) {
+  const factor = Math.max(1, Math.round(s.integer.factor));
+  return s.integer.on ? { x: factor / src.width, y: factor / src.height } : null;
+}
+
 function zoneFor(s: Settings, src: ImportSource, current: Snapshot) {
   if (s.zone === "keep") return { width: current.width, height: current.height };
   if (s.zone === "custom") {
+    if (s.integer.on) {
+      const base = cropToSourceSize(src, s.geometry.crop ?? FULL_CROP, s.geometry.turns);
+      const factor = Math.max(1, Math.round(s.integer.factor));
+      return {
+        width: clamp(Math.floor(base.width / factor), 1, MAX_SIZE),
+        height: clamp(Math.floor(base.height / factor), 1, MAX_SIZE),
+      };
+    }
     const size = customSize(s, src);
     return {
       width: clamp(Math.round(size.width), 1, MAX_SIZE),
@@ -120,6 +152,8 @@ export default function ImportDialog({
   const [settings, setSettings] = useState<Settings>(() => DEFAULTS(current));
   const [paletteName, setPaletteName] = useState(PALETTES[0].name);
   const [picking, setPicking] = useState(false);
+  /** Résultat de « Deviner la taille native » : null = pas encore demandé */
+  const [guess, setGuess] = useState<NativeSize | "none" | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
@@ -233,7 +267,8 @@ export default function ImportDialog({
 
   /* ---------------- Sélection dans l'image ---------------- */
 
-  const setCropMode = (on: boolean) =>
+  const setCropMode = (on: boolean) => {
+    setGuess(null);
     setSettings((s) => {
       if (!on) {
         return {
@@ -249,8 +284,62 @@ export default function ImportDialog({
         geometry: { ...s.geometry, crop: FULL_CROP, zoom: 1, offsetX: 0, offsetY: 0 },
       };
     });
+  };
 
-  const setCrop = (next: ImportCrop) => setGeometry({ crop: normalizeCrop(next) });
+  /** Grille d'alignement courante (réduction entière) */
+  const grid = gridOf(settings, source);
+
+  const setCrop = (next: ImportCrop) => {
+    setGuess(null);
+    setGeometry({ crop: normalizeCrop(snapCrop(next, grid)) });
+  };
+
+  const applyGrid = (s: Settings): ImportCrop | null =>
+    s.geometry.crop ? normalizeCrop(snapCrop(s.geometry.crop, gridOf(s, source))) : null;
+
+  const setIntegerOn = (on: boolean) =>
+    setSettings((s) => {
+      if (!on) return { ...s, integer: { ...s.integer, on } };
+      // On propose le facteur qui garde la taille de rendu actuelle
+      const base = cropToSourceSize(source, s.geometry.crop ?? FULL_CROP, s.geometry.turns);
+      const box = zoneFor(s, source, current);
+      const factor = clamp(Math.round(base.width / Math.max(1, box.width)), 1, 16);
+      const next: Settings = { ...s, zone: "custom", integer: { on, factor } };
+      return { ...next, geometry: { ...next.geometry, crop: applyGrid(next) } };
+    });
+
+  const setFactor = (value: number) =>
+    setSettings((s) => {
+      const factor = clamp(Math.round(value), 1, 16);
+      const next: Settings = { ...s, integer: { on: s.integer.on, factor } };
+      return { ...next, geometry: { ...next.geometry, crop: applyGrid(next) } };
+    });
+
+  /**
+   * Estime la résolution d'origine de la sélection (une épée dans une planche)
+   * et cale le rendu dessus : 1 pixel d'origine = 1 pixel du résultat.
+   */
+  const detectNative = () => {
+    const found = guessNativeSize(source, geometry.crop ?? FULL_CROP, geometry.turns);
+    if (!found) {
+      setGuess("none");
+      return;
+    }
+    setGuess(found);
+    setSettings((s) => ({
+      ...s,
+      zone: "custom",
+      integer: { ...s.integer, on: false },
+      custom: {
+        lock: false,
+        longest: Math.max(found.width, found.height),
+        width: found.width,
+        height: found.height,
+      },
+      // Une résolution d'origine n'a de sens qu'avec le vote par bloc
+      geometry: { ...s.geometry, sampling: "block" },
+    }));
+  };
 
   const makeSquare = () => crop && setCrop(squareCrop(source, crop));
   const recenter = () => crop && setCrop(centerCrop(crop));
@@ -362,7 +451,12 @@ export default function ImportDialog({
                   <CropSelector
                     source={source}
                     crop={crop}
-                    aspect={custom.lock ? cropAspect(source, crop, geometry.turns) : null}
+                    aspect={
+                      !settings.integer.on && custom.lock
+                        ? cropAspect(source, crop, geometry.turns)
+                        : null
+                    }
+                    grid={grid}
                     onChange={setCrop}
                   />
                 </div>
@@ -509,66 +603,129 @@ export default function ImportDialog({
               {settings.zone === "custom" && (
                 <div className="mt-4 space-y-3">
                   <Toggle
-                    label="Conserver les proportions"
-                    checked={custom.lock}
-                    onChange={setLock}
+                    label="Réduction entière (pixels nets)"
+                    checked={settings.integer.on}
+                    onChange={setIntegerOn}
                   />
-                  {custom.lock ? (
+                  {settings.integer.on ? (
                     <>
                       <Slider
-                        label="Résolution"
-                        display={`${Math.max(width, height)} px`}
-                        min={4}
-                        max={Math.max(256, Math.min(MAX_SIZE, custom.longest))}
-                        value={custom.longest}
-                        onChange={(v) => setCustom({ longest: clamp(v, 1, MAX_SIZE) })}
+                        label="Facteur de réduction"
+                        display={`× ${settings.integer.factor}`}
+                        min={1}
+                        max={16}
+                        value={settings.integer.factor}
+                        onChange={setFactor}
                       />
                       <p className="text-xs text-zinc-400">
-                        Rendu :{" "}
+                        1 pixel du résultat ={" "}
+                        <span className="tabular-nums text-zinc-200">
+                          {settings.integer.factor} × {settings.integer.factor}
+                        </span>{" "}
+                        pixels de l'image →{" "}
                         <span className="tabular-nums text-zinc-200">
                           {width} × {height} px
                         </span>
                       </p>
+                      <p className="text-xs text-zinc-500">
+                        La sélection s'aligne sur la grille du facteur : chaque pixel vient d'un
+                        carré plein, sans dégradé.
+                      </p>
                     </>
                   ) : (
-                    <div className="flex items-end gap-2">
-                      {(["width", "height"] as const).map((key) => (
-                        <label key={key} className="flex-1 text-xs text-zinc-300">
-                          {key === "width" ? "Largeur" : "Hauteur"}
-                          <input
-                            type="number"
-                            min={1}
-                            max={MAX_SIZE}
-                            value={custom[key]}
-                            onChange={(e) => {
-                              const v = clamp(Number(e.target.value) || 1, 1, MAX_SIZE);
-                              setCustom({ [key]: v });
-                            }}
-                            className={cn(inputClass, "mt-1")}
+                    <>
+                      <button
+                        type="button"
+                        onClick={detectNative}
+                        className={cn(
+                          buttonClass,
+                          "flex w-full items-center justify-center gap-2 text-xs"
+                        )}
+                      >
+                        <ScanSearch className="h-4 w-4" />
+                        Deviner la taille native
+                      </button>
+                      {guess === "none" && (
+                        <p className="text-xs leading-relaxed text-zinc-400">
+                          Aucune grille régulière reconnue : cette sélection ne ressemble pas à du
+                          pixel art agrandi. Réglez la taille à la main (netteté « Bloc »).
+                        </p>
+                      )}
+                      {guess && guess !== "none" && (
+                        <p className="text-xs leading-relaxed text-zinc-400">
+                          Grille détectée : 1 pixel d'origine ≈{" "}
+                          <span className="tabular-nums text-zinc-200">{guess.scale} px</span> de
+                          l'image →{" "}
+                          <span className="tabular-nums text-zinc-200">
+                            {guess.width} × {guess.height} px
+                          </span>
+                          . Netteté « Bloc » appliquée : chaque pixel vient d'un carré plein.
+                        </p>
+                      )}
+                      <Toggle
+                        label="Conserver les proportions"
+                        checked={custom.lock}
+                        onChange={setLock}
+                      />
+                      {custom.lock ? (
+                        <>
+                          <Slider
+                            label="Résolution"
+                            display={`${Math.max(width, height)} px`}
+                            min={4}
+                            max={Math.max(256, Math.min(MAX_SIZE, custom.longest))}
+                            value={custom.longest}
+                            onChange={(v) => setCustom({ longest: clamp(v, 1, MAX_SIZE) })}
                           />
-                        </label>
-                      ))}
-                    </div>
+                          <p className="text-xs text-zinc-400">
+                            Rendu :{" "}
+                            <span className="tabular-nums text-zinc-200">
+                              {width} × {height} px
+                            </span>
+                          </p>
+                        </>
+                      ) : (
+                        <div className="flex items-end gap-2">
+                          {(["width", "height"] as const).map((key) => (
+                            <label key={key} className="flex-1 text-xs text-zinc-300">
+                              {key === "width" ? "Largeur" : "Hauteur"}
+                              <input
+                                type="number"
+                                min={1}
+                                max={MAX_SIZE}
+                                value={custom[key]}
+                                onChange={(e) => {
+                                  const v = clamp(Number(e.target.value) || 1, 1, MAX_SIZE);
+                                  setCustom({ [key]: v });
+                                }}
+                                className={cn(inputClass, "mt-1")}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                      <div>
+                        <p className="mb-1.5 text-xs text-zinc-300">Résolutions rapides</p>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {SIZE_PRESETS.map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => setResolution(n)}
+                              className={cn(
+                                buttonClass,
+                                "px-1 py-1 text-xs tabular-nums",
+                                Math.max(width, height) === n &&
+                                  "bg-lime-400 text-zinc-950 hover:bg-lime-300"
+                              )}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
                   )}
-                  <div>
-                    <p className="mb-1.5 text-xs text-zinc-300">Résolutions rapides</p>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {SIZE_PRESETS.map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => setResolution(n)}
-                          className={cn(
-                            buttonClass,
-                            "px-1 py-1 text-xs tabular-nums",
-                            Math.max(width, height) === n && "bg-lime-400 text-zinc-950 hover:bg-lime-300"
-                          )}
-                        >
-                          {n}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
                 </div>
               )}
             </Section>
@@ -641,16 +798,25 @@ export default function ImportDialog({
                 value={geometry.block}
                 onChange={(v) => setGeometry({ block: v })}
               />
-              <p className="mb-1.5 mt-4 text-xs text-zinc-300">Réduction de l'image</p>
-              <Segmented
-                label="Réduction de l'image"
-                value={geometry.smooth ? "smooth" : "sharp"}
-                onChange={(v) => setGeometry({ smooth: v === "smooth" })}
+              <p className="mb-1.5 mt-4 text-xs text-zinc-300">Netteté de la réduction</p>
+              <Segmented<Sampling>
+                label="Netteté de la réduction"
+                value={geometry.sampling}
+                onChange={(v) => setGeometry({ sampling: v })}
                 options={[
-                  { value: "smooth", label: "Douce (photo)" },
-                  { value: "sharp", label: "Nette (pixel art)" },
+                  { value: "block", label: "Bloc" },
+                  { value: "nearest", label: "Voisin" },
+                  { value: "smooth", label: "Douce" },
                 ]}
               />
+              <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+                {geometry.sampling === "block" &&
+                  "Chaque pixel prend la couleur dominante de son carré source : aucun dégradé, même sur un JPEG ou une image mal alignée."}
+                {geometry.sampling === "nearest" &&
+                  "Un pixel source par pixel du résultat : net, à condition que l'image soit déjà à la bonne échelle."}
+                {geometry.sampling === "smooth" &&
+                  "Interpolation douce : adaptée aux photos, mais elle transforme le pixel art en dégradé."}
+              </p>
             </Section>
 
             <Section title="Couleurs">
