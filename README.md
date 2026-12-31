@@ -29,8 +29,34 @@ en volume (pack de textures, items Minecraft, props…).
    Les volumes sont **centrés** sur le plan de l'image — 3 px d'épaisseur donnent
    un bloc de −1,5 à +1,5, 1 px donne un bloc de −0,5 à +0,5. On peut donc donner
    des épaisseurs différentes à différents pixels.
-3. **Exporter** en `.glb` (glTF binaire) : un bloc par pixel extrudé, une couleur
-   par matériau, 1 px = 1 unité, centré sur l'origine.
+3. **Relief automatique** (bouton « Bomber selon la forme et les couleurs ») :
+   le corps prend du volume là où la forme est large, le contour sombre reste
+   mince, les reflets et les accents saturés (gemmes, dorures) ressortent d'un
+   cran. Le pommeau et la garde, plus larges que la poignée, deviennent donc plus
+   épais d'eux-mêmes. Le réglage « relief maximum » borne la hauteur, et le
+   crayon d'épaisseur reste là pour corriger à la main.
+4. **Exporter** en `.glb` (glTF binaire) : un bloc par pixel extrudé, **un seul
+   matériau**, 1 px = 1 unité, centré sur l'origine.
+
+### Un seul matériau (limite de 8)
+
+Beaucoup de moteurs refusent les modèles à plus de 8 matériaux — un export
+« une couleur par matériau » en compte un par teinte (200 et plus sur un pixel
+art détaillé). L'export n'en produit donc plus qu'un, avec deux variantes de
+couleurs, au choix dans le panneau :
+
+- **Texture** : une palette PNG est intégrée dans le `.glb` (filtrage au plus
+  proche) et chaque face pointe une case — aucune couleur interpolée, aucun
+  fichier annexe ;
+- **Par sommet** : les couleurs sont portées par les sommets (`COLOR_0`), sans
+  image.
+
+Les deux tiennent en 1 matériau, 1 maillage, 1 primitive. Un dessin sans volume
+est bombé automatiquement à l'export pour ne jamais produire un modèle vide.
+
+![Relief automatique des neuf épées](docs/relief-3d.png)
+
+*Les neuf épées du pack, bombées automatiquement puis exportées en `.glb`.*
 
 L'aperçu 3D se tourne à la souris (glisser), se zoome à la molette et se recentre
 au double-clic. L'épaisseur est enregistrée avec le dessin et suit l'historique

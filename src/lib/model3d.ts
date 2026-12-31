@@ -280,71 +280,193 @@ function boundsOf(
 /*  Export glTF binaire (.glb)                                         */
 /* ------------------------------------------------------------------ */
 
-const srgbToLinear = (c: number) =>
-  c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
 const GLB_MAGIC = 0x46546c67;
 const CHUNK_JSON = 0x4e4f534a;
 const CHUNK_BIN = 0x004e4942;
 
-/** Assemble un GLB autonome : un maillage, une primitive par couleur */
-export function encodeGlb(mesh: ModelMesh, name = "modele"): ArrayBuffer {
-  const views: Array<{
-    buffer: number;
-    byteOffset: number;
-    byteLength: number;
-    target?: number;
-  }> = [];
-  const accessors: Array<Record<string, unknown>> = [];
-  const primitives: Array<Record<string, unknown>> = [];
-  const materials: Array<Record<string, unknown>> = [];
+/** Couleurs du modèle exporté */
+export type ModelColorSource =
+  /** Une seule texture (palette) intégrée : 1 matériau, compatible « 8 max » */
+  | "texture"
+  /** Une couleur par sommet : 1 matériau, aucun fichier image */
+  | "vertex";
 
-  const size =
-    mesh.positions.byteLength * 2 /* positions + normales */ + mesh.indices.byteLength;
-  const bin = new Uint8Array(size);
+export interface GlbOptions {
+  colors?: ModelColorSource;
+}
+
+/* ---------------- PNG minimal (blocs « stored », sans compression) ---------------- */
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function adler32(bytes: Uint8Array): number {
+  let a = 1;
+  let b = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    a = (a + bytes[i]) % 65521;
+    b = (b + a) % 65521;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+
+/**
+ * PNG RGBA 8 bits : les blocs zlib sont écrits sans compression (valide et
+ * minuscule pour une palette de quelques dizaines de pixels).
+ */
+export function encodePng(width: number, height: number, rgba: Uint8Array): Uint8Array {
+  const raw = new Uint8Array(height * (1 + width * 4));
+  for (let y = 0; y < height; y++) {
+    const row = y * (1 + width * 4);
+    raw[row] = 0; // filtre « None »
+    raw.set(rgba.subarray(y * width * 4, (y + 1) * width * 4), row + 1);
+  }
+
+  // Flux zlib : en-tête + blocs stored + Adler-32
+  const blocks = Math.max(1, Math.ceil(raw.length / 65535));
+  const zlib = new Uint8Array(2 + raw.length + blocks * 5 + 4);
+  zlib[0] = 0x78;
+  zlib[1] = 0x01;
+  let at = 2;
+  for (let b = 0; b < blocks; b++) {
+    const from = b * 65535;
+    const len = Math.min(65535, raw.length - from);
+    zlib[at++] = b === blocks - 1 ? 1 : 0;
+    zlib[at++] = len & 255;
+    zlib[at++] = (len >> 8) & 255;
+    zlib[at++] = ~len & 255;
+    zlib[at++] = (~len >> 8) & 255;
+    zlib.set(raw.subarray(from, from + len), at);
+    at += len;
+  }
+  new DataView(zlib.buffer).setUint32(at, adler32(raw), false);
+  at += 4;
+
+  const chunk = (type: string, data: Uint8Array) => {
+    const out = new Uint8Array(12 + data.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, data.length, false);
+    for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+    out.set(data, 8);
+    view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)), false);
+    return out;
+  };
+
+  const ihdr = new Uint8Array(13);
+  const ihdrView = new DataView(ihdr.buffer);
+  ihdrView.setUint32(0, width, false);
+  ihdrView.setUint32(4, height, false);
+  ihdr[8] = 8; // 8 bits par canal
+  ihdr[9] = 6; // RGBA
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const parts = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.subarray(0, at)),
+    chunk("IEND", new Uint8Array(0)),
+  ];
+  const total = parts.reduce((n, part) => n + part.length, 0);
+  const png = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    png.set(part, offset);
+    offset += part.length;
+  }
+  return png;
+}
+
+/* ---------------- Assemblage du GLB ---------------- */
+
+const nextPowerOfTwo = (v: number) => {
+  let n = 1;
+  while (n < v) n *= 2;
+  return n;
+};
+
+interface BufferView {
+  buffer: number;
+  byteOffset: number;
+  byteLength: number;
+  target?: number;
+  name?: string;
+}
+
+/** Assemble un GLB autonome : un maillage, **un seul matériau** */
+export function encodeGlb(
+  mesh: ModelMesh,
+  name = "modele",
+  options: GlbOptions = {}
+): ArrayBuffer {
+  const mode = options.colors ?? "texture";
+  const views: BufferView[] = [];
+  const accessors: Array<Record<string, unknown>> = [];
+
+  const vertexCount = mesh.positions.length / 3;
+  const chunks: Uint8Array[] = [];
   let offset = 0;
 
-  const push = (data: Float32Array | Uint32Array, target: number) => {
-    const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-    const byteOffset = offset;
-    bin.set(bytes, offset);
+  const push = (bytes: Uint8Array, target?: number) => {
+    // Chaque vue commence sur 4 octets : aligne aussi les index 16 bits
+    const pad = (4 - (offset % 4)) % 4;
+    if (pad) {
+      chunks.push(new Uint8Array(pad));
+      offset += pad;
+    }
+    chunks.push(bytes);
+    views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.byteLength, target });
     offset += bytes.byteLength;
-    views.push({ buffer: 0, byteOffset, byteLength: bytes.byteLength, target });
     return views.length - 1;
   };
 
-  mesh.primitives.forEach((p, material) => {
-    const positions = mesh.positions.subarray(
-      p.vertexStart * 3,
-      (p.vertexStart + p.vertexCount) * 3
-    );
-    const normals = mesh.normals.subarray(
-      p.vertexStart * 3,
-      (p.vertexStart + p.vertexCount) * 3
-    );
-    const indices = new Uint32Array(p.indexCount);
-    for (let i = 0; i < p.indexCount; i++) {
-      indices[i] = mesh.indices[p.indexStart + i] - p.vertexStart;
-    }
+  const bytesOf = (data: Float32Array | Uint32Array | Uint16Array | Uint8Array) =>
+    new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 
+  const json: Record<string, unknown> = {
+    asset: { version: "2.0", generator: "Pixel Studio" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name, ...(vertexCount > 0 ? { mesh: 0 } : {}) }],
+  };
+
+  if (vertexCount > 0) {
     const min: Vec3 = [Infinity, Infinity, Infinity];
     const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < positions.length; i += 3) {
+    for (let i = 0; i < mesh.positions.length; i += 3) {
       for (let a = 0; a < 3; a++) {
-        const v = positions[i + a];
+        const v = mesh.positions[i + a];
         if (v < min[a]) min[a] = v;
         if (v > max[a]) max[a] = v;
       }
     }
 
-    const positionView = push(positions, 34962 /* ARRAY_BUFFER */);
-    const normalView = push(normals, 34962);
-    const indexView = push(indices, 34963 /* ELEMENT_ARRAY_BUFFER */);
-
+    const positionView = push(bytesOf(mesh.positions), 34962);
+    const normalView = push(bytesOf(mesh.normals), 34962);
+    const attributes: Record<string, number> = {
+      POSITION: 0,
+      NORMAL: 1,
+    };
     accessors.push({
       bufferView: positionView,
-      componentType: 5126 /* FLOAT */,
-      count: p.vertexCount,
+      componentType: 5126,
+      count: vertexCount,
       type: "VEC3",
       min,
       max,
@@ -352,50 +474,126 @@ export function encodeGlb(mesh: ModelMesh, name = "modele"): ArrayBuffer {
     accessors.push({
       bufferView: normalView,
       componentType: 5126,
-      count: p.vertexCount,
+      count: vertexCount,
       type: "VEC3",
     });
+
+    const materials: Array<Record<string, unknown>> = [];
+    const images: Array<Record<string, unknown>> = [];
+    const textures: Array<Record<string, unknown>> = [];
+    const samplers: Array<Record<string, unknown>> = [];
+
+    if (mode === "vertex") {
+      // Couleurs par sommet (linéaires, comme l'exige glTF)
+      const colors = new Float32Array(mesh.colors.length);
+      for (let i = 0; i < colors.length; i++) colors[i] = srgbToLinear(mesh.colors[i]);
+      const view = push(bytesOf(colors), 34962);
+      attributes.COLOR_0 = accessors.length;
+      accessors.push({ bufferView: view, componentType: 5126, count: vertexCount, type: "VEC3" });
+      materials.push({
+        name,
+        pbrMetallicRoughness: {
+          baseColorFactor: [1, 1, 1, 1],
+          metallicFactor: 0,
+          roughnessFactor: 0.9,
+        },
+      });
+    } else {
+      // Une palette dans une texture : un seul matériau, couleurs exactes
+      const palette = mesh.primitives.map((p) => parseInt(p.color.slice(1), 16));
+      const side = Math.max(4, nextPowerOfTwo(Math.ceil(Math.sqrt(palette.length))));
+      const rgba = new Uint8Array(side * side * 4).fill(255);
+      for (let y = 0; y < side; y++) {
+        for (let x = 0; x < side; x++) {
+          const index = y * side + x;
+          const rgb = palette[Math.min(index, palette.length - 1)] ?? 0;
+          const o = (y * side + x) * 4;
+          rgba[o] = (rgb >> 16) & 255;
+          rgba[o + 1] = (rgb >> 8) & 255;
+          rgba[o + 2] = rgb & 255;
+          rgba[o + 3] = 255;
+        }
+      }
+
+      // Chaque sommet pointe au centre de la case de sa couleur
+      const uv = new Float32Array(vertexCount * 2);
+      mesh.primitives.forEach((p, index) => {
+        const cellX = index % side;
+        const cellY = Math.floor(index / side);
+        const u = (cellX + 0.5) / side;
+        const v = (cellY + 0.5) / side;
+        const end = Math.min(vertexCount, p.vertexStart + p.vertexCount);
+        for (let i = p.vertexStart; i < end; i++) {
+          uv[i * 2] = u;
+          uv[i * 2 + 1] = v;
+        }
+      });
+
+      const uvView = push(bytesOf(uv), 34962);
+      attributes.TEXCOORD_0 = accessors.length;
+      accessors.push({ bufferView: uvView, componentType: 5126, count: vertexCount, type: "VEC2" });
+
+      const png = encodePng(side, side, rgba);
+      const imageView = push(png, undefined);
+      images.push({ bufferView: imageView, mimeType: "image/png", name: `${name}-palette` });
+      // Filtrage au plus proche : une case = une couleur, aucun mélange
+      samplers.push({ magFilter: 9728, minFilter: 9728, wrapS: 33071, wrapT: 33071 });
+      textures.push({ sampler: 0, source: 0, name: `${name}-palette` });
+      materials.push({
+        name,
+        pbrMetallicRoughness: {
+          baseColorFactor: [1, 1, 1, 1],
+          baseColorTexture: { index: 0 },
+          metallicFactor: 0,
+          roughnessFactor: 0.9,
+        },
+      });
+    }
+
+    const wide = vertexCount > 65535;
+    const indices = wide ? mesh.indices : Uint16Array.from(mesh.indices);
+    const indexView = push(bytesOf(indices), 34963);
+    const indexAccessor = accessors.length;
     accessors.push({
       bufferView: indexView,
-      componentType: 5125 /* UNSIGNED_INT */,
-      count: p.indexCount,
+      componentType: wide ? 5125 : 5123,
+      count: indices.length,
       type: "SCALAR",
     });
 
-    const [r, g, b] = [1, 3, 5].map((i) => srgbToLinear(parseInt(p.color.slice(i, i + 2), 16) / 255));
-    materials.push({
-      name: p.color,
-      pbrMetallicRoughness: {
-        baseColorFactor: [r, g, b, 1],
-        metallicFactor: 0,
-        roughnessFactor: 0.85,
+    json.meshes = [
+      {
+        name,
+        primitives: [
+          {
+            attributes,
+            indices: indexAccessor,
+            material: 0,
+            mode: 4,
+          },
+        ],
       },
-    });
+    ];
+    json.materials = materials;
+    if (images.length) {
+      json.images = images;
+      json.textures = textures;
+      json.samplers = samplers;
+    }
+  }
 
-    primitives.push({
-      attributes: { POSITION: material * 3, NORMAL: material * 3 + 1 },
-      indices: material * 3 + 2,
-      material,
-      mode: 4 /* TRIANGLES */,
-    });
-  });
+  const binLength = offset;
+  const binPadded = Math.ceil(binLength / 4) * 4;
 
-  const json = JSON.stringify({
-    asset: { version: "2.0", generator: "Pixel Studio" },
-    scene: 0,
-    scenes: [{ nodes: [0] }],
-    nodes: [{ name, mesh: 0 }],
-    meshes: [{ name, primitives }],
-    materials,
+  const body: Record<string, unknown> = {
+    ...json,
     accessors,
     bufferViews: views,
-    buffers: [{ byteLength: offset }],
-  });
-
-  const jsonBytes = new TextEncoder().encode(json);
+    buffers: [{ byteLength: binPadded }],
+  };
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(body));
   const jsonPadded = Math.ceil(jsonBytes.length / 4) * 4;
-  const binPadded = Math.ceil(offset / 4) * 4;
-  const total = 12 + 8 + jsonPadded + 8 + binPadded;
+  const total = 12 + 8 + jsonPadded + (binLength > 0 ? 8 + binPadded : 0);
 
   const out = new ArrayBuffer(total);
   const view = new DataView(out);
@@ -410,10 +608,16 @@ export function encodeGlb(mesh: ModelMesh, name = "modele"): ArrayBuffer {
   bytes.set(jsonBytes, 20);
   bytes.fill(0x20, 20 + jsonBytes.length, 20 + jsonPadded);
 
-  const binStart = 20 + jsonPadded;
-  view.setUint32(binStart, binPadded, true);
-  view.setUint32(binStart + 4, CHUNK_BIN, true);
-  bytes.set(bin.subarray(0, offset), binStart + 8);
+  if (binLength > 0) {
+    const binStart = 20 + jsonPadded;
+    view.setUint32(binStart, binPadded, true);
+    view.setUint32(binStart + 4, CHUNK_BIN, true);
+    let at = binStart + 8;
+    for (const chunk of chunks) {
+      bytes.set(chunk, at);
+      at += chunk.length;
+    }
+  }
 
   return out;
 }
