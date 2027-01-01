@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link2, Unlink2 } from "lucide-react";
 import { MAX_SIZE, MIN_SIZE, SIZE_PRESETS, clamp, type ResizeMode } from "../lib/art";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
 import { Segmented, inputClass } from "./ui";
 
@@ -14,6 +15,7 @@ const parse = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : NaN);
 const isValid = (n: number) => n >= MIN_SIZE && n <= MAX_SIZE;
 
 export default function ZoneSizeForm({ width, height, onResize }: ZoneSizeFormProps) {
+  const { t } = useI18n();
   const [w, setW] = useState(String(width));
   const [h, setH] = useState(String(height));
   const [locked, setLocked] = useState(false);
@@ -44,7 +46,7 @@ export default function ZoneSizeForm({ width, height, onResize }: ZoneSizeFormPr
     >
       <div className="flex items-end gap-2">
         <label className="min-w-0 flex-1 text-xs text-zinc-300">
-          Largeur
+          {t("Largeur")}
           <input
             inputMode="numeric"
             value={w}
@@ -59,8 +61,8 @@ export default function ZoneSizeForm({ width, height, onResize }: ZoneSizeFormPr
         <button
           type="button"
           aria-pressed={locked}
-          aria-label="Conserver les proportions"
-          title="Conserver les proportions"
+          aria-label={t("Conserver les proportions")}
+          title={t("Conserver les proportions")}
           onClick={() => setLocked((v) => !v)}
           className={cn(
             "mb-px rounded-lg p-2 transition-colors hover:bg-zinc-800",
@@ -70,7 +72,7 @@ export default function ZoneSizeForm({ width, height, onResize }: ZoneSizeFormPr
           {locked ? <Link2 className="h-4 w-4" /> : <Unlink2 className="h-4 w-4" />}
         </button>
         <label className="min-w-0 flex-1 text-xs text-zinc-300">
-          Hauteur
+          {t("Hauteur")}
           <input
             inputMode="numeric"
             value={h}
@@ -91,7 +93,7 @@ export default function ZoneSizeForm({ width, height, onResize }: ZoneSizeFormPr
         </button>
       </div>
       <p className={cn("mt-1.5 text-xs", valid ? "text-zinc-400" : "text-rose-400")}>
-        En pixels, de {MIN_SIZE} à {MAX_SIZE}. Le PNG aura cette taille.
+        {t("En pixels, de {min} à {max}. Le PNG aura cette taille.", { min: MIN_SIZE, max: MAX_SIZE })}
       </p>
 
       <div className="mt-3 grid grid-cols-3 gap-1.5">
@@ -112,14 +114,14 @@ export default function ZoneSizeForm({ width, height, onResize }: ZoneSizeFormPr
         ))}
       </div>
 
-      <p className="mb-1.5 mt-4 text-xs text-zinc-300">Si un dessin est déjà présent</p>
+      <p className="mb-1.5 mt-4 text-xs text-zinc-300">{t("Si un dessin est déjà présent")}</p>
       <Segmented
-        label="Comportement du dessin au changement de taille"
+        label={t("Comportement du dessin au changement de taille")}
         value={mode}
         onChange={setMode}
         options={[
-          { value: "crop", label: "Garder sa taille" },
-          { value: "scale", label: "L'étirer" },
+          { value: "crop", label: t("Garder sa taille") },
+          { value: "scale", label: t("L'étirer") },
         ]}
       />
     </form>

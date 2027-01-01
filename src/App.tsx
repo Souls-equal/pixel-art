@@ -13,6 +13,7 @@ import {
   Download,
   Grid3x3,
   ImagePlus,
+  Languages,
   Library,
   Maximize,
   Pencil,
@@ -86,6 +87,7 @@ import {
   saveDrawing,
   type SavedDrawing,
 } from "./lib/storage";
+import { useI18n } from "./lib/i18n";
 import { cn } from "./utils/cn";
 
 const FIRST_DRAWING: Snapshot = {
@@ -151,7 +153,7 @@ const MAX_HISTORY_PIXELS = 50_000_000;
 function trimHistory(past: Scene[]): Scene[] {
   let total = 0;
   let from = past.length;
-  while (from > 0 && past.length - from < MAX_STEPS) {
+  while (from > 0 && past.length - from > MAX_STEPS) {
     total += past[from - 1].doc.pixels.length;
     if (total > MAX_HISTORY_PIXELS) break;
     from--;
@@ -192,6 +194,7 @@ const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 64;
 
 export default function App() {
+  const { lang, toggleLang, t } = useI18n();
   const [doc, setDoc] = useState<Snapshot>(FIRST_DRAWING);
   const [ready, setReady] = useState(false);
   const [history, setHistory] = useState<History>({ past: [], future: [] });
@@ -442,13 +445,17 @@ export default function App() {
         thickness: outlineThickness,
       });
       if (next === current.pixels) {
-        notify("Rien à contourner : le dessin est vide", true);
+        notify(t("Rien à contourner : le dessin est vide"), true);
         return;
       }
       commit({ ...current, pixels: next });
       notify(
-        `Contour ${outlineInside ? "intérieur" : "extérieur"} de ${outlineThickness} px : ` +
-          `${count} case${count > 1 ? "s" : ""}`
+        t("Contour {side} de {n} px : {count} case{s}", {
+          side: t(outlineInside ? "intérieur" : "extérieur"),
+          n: outlineThickness,
+          count,
+          s: count > 1 ? "s" : "",
+        })
       );
       return;
     }
@@ -465,8 +472,8 @@ export default function App() {
         if (next === map) {
           notify(
             from === to
-              ? "Ces cases ont déjà cette valeur"
-              : "Aucune case de cette valeur dans le dessin",
+              ? t("Ces cases ont déjà cette valeur")
+              : t("Aucune case de cette valeur dans le dessin"),
             true
           );
           return;
@@ -474,7 +481,7 @@ export default function App() {
         const count = countValue(map, from);
         record(scene());
         showThickness(next as Thickness);
-        notify(`${count} case${count > 1 ? "s" : ""} remplacée${count > 1 ? "s" : ""}`);
+        notify(t("{count} case{s} remplacée{s}", { count, s: count > 1 ? "s" : "" }));
         return;
       }
 
@@ -487,8 +494,8 @@ export default function App() {
       if (next === current.pixels) {
         notify(
           from === to
-            ? "Ces cases ont déjà cette couleur"
-            : "Aucune case de cette couleur dans le dessin",
+            ? t("Ces cases ont déjà cette couleur")
+            : t("Aucune case de cette couleur dans le dessin"),
           true
         );
         return;
@@ -496,8 +503,8 @@ export default function App() {
       if (!erase) rememberColor();
       commit({ ...current, pixels: next });
       notify(
-        `${count} case${count > 1 ? "s" : ""} remplacée${count > 1 ? "s" : ""}` +
-          (replaceTolerance > 0 ? ` (tolérance ${replaceTolerance})` : "")
+        t("{count} case{s} remplacée{s}", { count, s: count > 1 ? "s" : "" }) +
+          (replaceTolerance > 0 ? t(" (tolérance {n})", { n: replaceTolerance }) : "")
       );
       return;
     }
@@ -685,14 +692,14 @@ export default function App() {
         resizeMode
       )
     );
-    notify(`Zone de ${width} × ${height} px`);
+    notify(t("Zone de {w} × {h} px", { w: width, h: height }));
   };
 
   const clearCanvas = () => {
     const { width, height, pixels } = docRef.current;
     if (pixels.every((p) => p === 0) && !thicknessRef.current.some((t) => t > 0)) return;
     commitScene({ width, height, pixels: new Uint32Array(width * height) }, emptyThickness(width, height));
-    notify("Toile effacée");
+    notify(t("Toile effacée"));
   };
 
   const loadTemplate = (t: ArtTemplate) => {
@@ -706,16 +713,16 @@ export default function App() {
         if (!file.type.startsWith("image/")) throw new Error("type");
         setImportSource(await loadImportSource(file));
       } catch {
-        notify("Ce fichier n'est pas une image lisible par le navigateur", true);
+        notify(t("Ce fichier n'est pas une image lisible par le navigateur"), true);
       }
     },
-    [notify]
+    [notify, t]
   );
 
   const applyImport = (next: Snapshot) => {
     commitScene(next, emptyThickness(next.width, next.height));
     setImportSource(null);
-    notify(`Image importée dans une zone de ${next.width} × ${next.height} px`);
+    notify(t("Image importée dans une zone de {w} × {h} px", { w: next.width, h: next.height }));
   };
 
   /* ---------------- Modèle 3D ---------------- */
@@ -733,7 +740,7 @@ export default function App() {
     if (!changed) return;
     record(scene());
     showThickness(map);
-    notify(`Épaisseur ${brushThickness} px appliquée aux pixels colorés`);
+    notify(t("Épaisseur {n} px appliquée aux pixels colorés", { n: brushThickness }));
   };
 
   /** « Rajouter x partout » : décale tout le relief, en plus ou en moins */
@@ -748,8 +755,8 @@ export default function App() {
     if (!changed) {
       notify(
         thicknessShift > 0
-          ? `Déjà au maximum (${MAX_THICKNESS} px) : rien à rajouter`
-          : `Tout est déjà au minimum (${MIN_THICKNESS} px) : rien à retirer`,
+          ? t("Déjà au maximum ({max} px) : rien à rajouter", { max: MAX_THICKNESS })
+          : t("Tout est déjà au minimum ({min} px) : rien à retirer", { min: MIN_THICKNESS }),
         true
       );
       return;
@@ -758,9 +765,15 @@ export default function App() {
     showThickness(next);
     const sign = thicknessShift > 0 ? "+" : "−";
     notify(
-      `Relief décalé de ${sign}${Math.abs(thicknessShift)} px partout : ${changed} case` +
-        `${changed > 1 ? "s" : ""}` +
-        (clamped > 0 ? ` (${clamped} bloquée${clamped > 1 ? "s" : ""} à la limite)` : "")
+      t("Relief décalé de {sign}{n} px partout : {count} case{s}", {
+        sign,
+        n: Math.abs(thicknessShift),
+        count: changed,
+        s: changed > 1 ? "s" : "",
+      }) +
+        (clamped > 0
+          ? " " + t("({count} bloquée{s} à la limite)", { count: clamped, s: clamped > 1 ? "s" : "" })
+          : "")
     );
   };
 
@@ -771,9 +784,9 @@ export default function App() {
     commitScene(next.doc, next.thickness);
     const resized = next.doc.width !== doc.width || next.doc.height !== doc.height;
     notify(
-      `${TRANSFORM_LABELS[op]}` +
+      t(TRANSFORM_LABELS[op]) +
         (resized ? ` — ${next.doc.width} × ${next.doc.height} px` : "") +
-        " · Ctrl+Z pour annuler"
+        t(" · Ctrl+Z pour annuler")
     );
   };
 
@@ -781,7 +794,7 @@ export default function App() {
     if (thicknessRef.current.every((t) => t === MIN_THICKNESS)) return;
     record(scene());
     showThickness(defaultThickness(docRef.current.width, docRef.current.height));
-    notify(`Modèle remis à l'épaisseur minimale (${MIN_THICKNESS} px)`);
+    notify(t("Modèle remis à l'épaisseur minimale ({n} px)", { n: MIN_THICKNESS }));
   };
 
   /** Charge une création dans l'éditeur : pixel art + épaisseurs, avec retour possible */
@@ -807,7 +820,7 @@ export default function App() {
     loadArtwork(art);
     editingRef.current = null;
     setEditingLabel(null);
-    notify(`« ${art.name} » ouvert en copie — Ctrl+Z pour revenir`);
+    notify(t("« {name} » ouvert en copie — Ctrl+Z pour revenir", { name: art.name }));
   };
 
   /** Enregistre l'état courant dans la création éditée (sans toucher à l'historique) */
@@ -824,7 +837,7 @@ export default function App() {
     loadArtwork(art);
     editingRef.current = art;
     setEditingLabel(art.name);
-    notify(`Modification de « ${art.name} » — les changements sont enregistrés au fur et à mesure`);
+    notify(t("Modification de « {name} » — les changements sont enregistrés au fur et à mesure", { name: art.name }));
   };
 
   /** Termine la modification en cours : on repart libre */
@@ -834,35 +847,35 @@ export default function App() {
     const name = editingLabel ?? editingRef.current.name;
     editingRef.current = null;
     setEditingLabel(null);
-    notify(`« ${name} » mis à jour — la suite ne sera plus enregistrée dans la galerie`);
+    notify(t("« {name} » mis à jour — la suite ne sera plus enregistrée dans la galerie", { name }));
   };
 
   /** Volume déduit de la forme et des couleurs : bombé, contour mince, accents saillants */
   const applyRelief = () => {
     if (!docRef.current.pixels.some((p) => p !== 0)) {
-      notify("Le dessin est vide : rien à bomber", true);
+      notify(t("Le dessin est vide : rien à bomber"), true);
       return;
     }
     record(scene());
     showThickness(autoThickness(docRef.current, { max: reliefMax }));
-    notify(`Relief appliqué (${reliefMax} px max)`);
+    notify(t("Relief appliqué ({n} px max)", { n: reliefMax }));
   };
 
   /** Copie le relief entier du modèle courant (recadré sur la forme) */
   const copyRelief = () => {
     const stamp = cutRelief(thicknessRef.current, docRef.current.width, docRef.current.height);
     if (!stamp) {
-      notify("Aucun relief à copier : le modèle est encore plat", true);
+      notify(t("Aucun relief à copier : le modèle est encore plat"), true);
       return;
     }
     setReliefClip(stamp);
-    notify(`Relief copié (${stamp.width} × ${stamp.height}) — ouvrez un autre dessin pour le coller`);
+    notify(t("Relief copié ({w} × {h}) — ouvrez un autre dessin pour le coller", { w: stamp.width, h: stamp.height }));
   };
 
   /** Colle le relief copié, centré sur le dessin ; le surplus est rogné */
   const pasteRelief = () => {
     if (!reliefClip) {
-      notify("Aucun relief copié pour l'instant", true);
+      notify(t("Aucun relief copié pour l'instant"), true);
       return;
     }
     const doc = docRef.current;
@@ -875,16 +888,16 @@ export default function App() {
       anchor
     );
     if (!changed || !placed) {
-      notify("Le relief collé est déjà identique", true);
+      notify(t("Le relief collé est déjà identique"), true);
       return;
     }
     record(scene());
     showThickness(next);
     const cropped = placed.w < reliefClip.width || placed.h < reliefClip.height;
     notify(
-      `Relief collé : ${changed} case${changed > 1 ? "s" : ""}` +
-        (cropped ? " (rogné à la taille du dessin)" : "") +
-        " — Ctrl+Z pour annuler"
+      t("Relief collé : {count} case{s}", { count: changed, s: changed > 1 ? "s" : "" }) +
+        (cropped ? " " + t("(rogné à la taille du dessin)") : "") +
+        t(" — Ctrl+Z pour annuler")
     );
   };
 
@@ -900,7 +913,7 @@ export default function App() {
     }
     const mesh = buildModel(doc, map, { cull: cullFaces });
     if (mesh.stats.boxes === 0) {
-      notify("Aucun pixel extrudé : choisissez une épaisseur et cliquez sur la grille", true);
+      notify(t("Aucun pixel extrudé : choisissez une épaisseur et cliquez sur la grille"), true);
       return;
     }
     const base = modelName.trim().replace(/\.glb$/i, "").replace(/[\\/:*?"<>|]/g, "-");
@@ -915,7 +928,10 @@ export default function App() {
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     notify(
-      `Modèle .glb exporté (${mesh.stats.boxes} blocs, ${mesh.stats.triangles} triangles, 1 matériau)`
+      t("Modèle .glb exporté ({boxes} blocs, {triangles} triangles, 1 matériau)", {
+        boxes: mesh.stats.boxes,
+        triangles: mesh.stats.triangles,
+      })
     );
   };
 
@@ -923,7 +939,7 @@ export default function App() {
     const current = docRef.current;
     const blob = await exportPng(current, exportBg);
     if (!blob) {
-      notify("L'export a échoué", true);
+      notify(t("L'export a échoué"), true);
       return;
     }
     const name = fileName.trim().replace(/\.png$/i, "").replace(/[\\/:*?"<>|]/g, "-");
@@ -935,7 +951,7 @@ export default function App() {
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    notify(`PNG de ${current.width} × ${current.height} px téléchargé`);
+    notify(t("PNG de {w} × {h} px téléchargé", { w: current.width, h: current.height }));
   };
 
   /* ---------------- Sauvegarde ---------------- */
@@ -980,13 +996,13 @@ export default function App() {
       void (async () => {
         const swords = await seedSwordArtworks().catch(() => 0);
         if (cancelled) return;
-        if (swords > 0) notify(`${swords} épées ajoutées à « Mes créations » (temporaire)`);
+        if (swords > 0) notify(t("{n} épées ajoutées à « Mes créations » (temporaire)", { n: swords }));
         const textures = await seedTextureArtworks().catch(() => 0);
         if (cancelled) return;
-        if (textures > 0) notify(`${textures} textures 512 × 512 ajoutées à « Mes créations »`);
+        if (textures > 0) notify(t("{n} textures 512 × 512 ajoutées à « Mes créations »", { n: textures }));
         const filed = await fileSeededArtworks().catch(() => 0);
         if (cancelled || filed === 0) return;
-        notify(`${filed} créations rangées dans « Épées » et « Textures »`);
+        notify(t("{n} créations rangées dans « Épées » et « Textures »", { n: filed }));
       })();
     }, 1200);
     return () => {
@@ -1091,8 +1107,12 @@ export default function App() {
   const replaceNote =
     tool === "replace" && hoverCell
       ? replacePreview
-        ? `${replacePreview.count} case${replacePreview.count > 1 ? "s" : ""} · tol. ${replaceTolerance}`
-        : `tol. ${replaceTolerance}`
+        ? t("{count} case{s} · tol. {tol}", {
+            count: replacePreview.count,
+            s: replacePreview.count > 1 ? "s" : "",
+            tol: replaceTolerance,
+          })
+        : t("tol. {tol}", { tol: replaceTolerance })
       : null;
 
   /* ---------------- Rendu ---------------- */
@@ -1103,15 +1123,13 @@ export default function App() {
   return (
     <div className="flex h-full flex-col bg-zinc-950">
       <header className="flex items-center gap-3 border-b border-zinc-800 bg-zinc-900 px-4 py-3">
-        <h1 className="font-display text-[11px] leading-tight text-zinc-50 sm:text-xs">
-          PIXEL STUDIO
-        </h1>
+        <h1 className="font-display text-[11px] leading-tight text-zinc-50 sm:text-xs">{t("PIXEL STUDIO")}</h1>
 
-        <div role="tablist" aria-label="Mode" className="flex gap-1 rounded-xl bg-zinc-950 p-1">
+        <div role="tablist" aria-label={t("Mode")} className="flex gap-1 rounded-xl bg-zinc-950 p-1">
           {(
             [
-              { id: "2d", label: "Pixel art", short: "2D", icon: Grid3x3 },
-              { id: "3d", label: "Modèle 3D", short: "3D", icon: Box },
+              { id: "2d", label: t("Pixel art"), short: "2D", icon: Grid3x3 },
+              { id: "3d", label: t("Modèle 3D"), short: "3D", icon: Box },
             ] as const
           ).map((m) => (
             <button
@@ -1135,26 +1153,54 @@ export default function App() {
         </div>
 
         <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleLang}
+            aria-pressed={lang === "en"}
+            aria-label={t("Changer de langue (français / anglais)")}
+            title={t("Changer de langue (français / anglais)")}
+            className={cn(
+              "flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-semibold transition-colors",
+              "bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
+            )}
+          >
+            <Languages className="h-4 w-4" />
+            <span
+              className={cn(
+                "relative h-4 w-7 shrink-0 rounded-full transition-colors",
+                lang === "en" ? "bg-lime-400" : "bg-zinc-600"
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 h-3 w-3 rounded-full bg-zinc-950 transition-all",
+                  lang === "en" ? "left-[14px]" : "left-0.5"
+                )}
+              />
+            </span>
+            <span className="tabular-nums text-xs">{lang.toUpperCase()}</span>
+          </button>
+
           {editingLabel !== null && (
             <button
               type="button"
               onClick={stopEditing}
-              title="Terminer la modification de cette création"
+              title={t("Terminer la modification de cette création")}
               className="flex max-w-[16rem] items-center gap-2 rounded-xl bg-lime-400/15 px-3 py-2 text-sm font-semibold text-lime-300 ring-1 ring-lime-400/40 transition-colors hover:bg-lime-400/25"
             >
               <Pencil className="h-4 w-4 shrink-0" />
-              <span className="truncate">Modification : {editingLabel}</span>
+              <span className="truncate">{t("Modification : {name}", { name: editingLabel })}</span>
               <Check className="h-4 w-4 shrink-0 opacity-80" strokeWidth={2.5} />
             </button>
           )}
           <button
             type="button"
             onClick={() => setLibraryOpen(true)}
-            title="Mes créations : aperçus, ouverture et téléchargements"
+            title={t("Mes créations : aperçus, ouverture et téléchargements")}
             className="flex items-center gap-2 rounded-xl bg-zinc-800 px-3.5 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:bg-zinc-700"
           >
             <Library className="h-4 w-4" />
-            <span className="max-sm:sr-only">Mes créations</span>
+            <span className="max-sm:sr-only">{t("Mes créations")}</span>
           </button>
           <button
             type="button"
@@ -1162,7 +1208,7 @@ export default function App() {
             className="flex items-center gap-2 rounded-xl bg-zinc-800 px-3.5 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:bg-zinc-700"
           >
             <ImagePlus className="h-4 w-4" />
-            <span className="max-sm:sr-only">Importer une image</span>
+            <span className="max-sm:sr-only">{t("Importer une image")}</span>
           </button>
           <button
             type="button"
@@ -1170,8 +1216,8 @@ export default function App() {
             className="flex items-center gap-2 rounded-xl bg-lime-400 px-3.5 py-2 text-sm font-bold text-zinc-950 transition-colors hover:bg-lime-300"
           >
             <Download className="h-4 w-4" strokeWidth={2.5} />
-            <span className="max-sm:hidden">Exporter en PNG</span>
-            <span className="sm:hidden">PNG</span>
+            <span className="max-sm:hidden">{t("Exporter en PNG")}</span>
+            <span className="sm:hidden">{t("PNG")}</span>
           </button>
         </div>
       </header>
@@ -1246,7 +1292,7 @@ export default function App() {
 
           <div className="flex items-center gap-4 border-t border-zinc-800 bg-zinc-900 px-4 py-2 text-sm text-zinc-300">
             <label className="flex items-center gap-2">
-              <span className="max-sm:sr-only">{mode === "3d" ? "Pinceau" : "Épaisseur"}</span>
+              <span className="max-sm:sr-only">{mode === "3d" ? t("Pinceau") : t("Épaisseur")}</span>
               <input
                 type="range"
                 min={1}
@@ -1260,7 +1306,7 @@ export default function App() {
             {mode === "3d" && (
               <span className="flex items-center gap-1.5 whitespace-nowrap text-zinc-400">
                 <Box className="h-4 w-4" />
-                <span className="tabular-nums">{brushThickness} px d'épaisseur</span>
+                <span className="tabular-nums">{t("{n} px d'épaisseur", { n: brushThickness })}</span>
               </span>
             )}
             <span className="ml-auto whitespace-nowrap tabular-nums text-zinc-400 max-sm:hidden">
@@ -1270,8 +1316,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => stepZoom(-1)}
-                aria-label="Dézoomer"
-                title="Dézoomer (−)"
+                aria-label={t("Dézoomer")}
+                title={t("Dézoomer (−)")}
                 className="rounded-lg p-1.5 hover:bg-zinc-800"
               >
                 <Minus className="h-4 w-4" />
@@ -1280,8 +1326,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => stepZoom(1)}
-                aria-label="Zoomer"
-                title="Zoomer (+)"
+                aria-label={t("Zoomer")}
+                title={t("Zoomer (+)")}
                 className="rounded-lg p-1.5 hover:bg-zinc-800"
               >
                 <Plus className="h-4 w-4" />
@@ -1289,8 +1335,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setManualZoom(null)}
-                aria-label="Ajuster à l'écran"
-                title="Ajuster à l'écran (0)"
+                aria-label={t("Ajuster à l'écran")}
+                title={t("Ajuster à l'écran (0)")}
                 className={cn(
                   "rounded-lg p-1.5 hover:bg-zinc-800",
                   manualZoom === null && "text-lime-400"
@@ -1392,7 +1438,7 @@ export default function App() {
             if (!editingRef.current) return;
             editingRef.current = null;
             setEditingLabel(null);
-            notify("Nouvelle création enregistrée — la modification en cours est terminée");
+            notify(t("Nouvelle création enregistrée — la modification en cours est terminée"));
           }}
         />
       )}
@@ -1409,9 +1455,7 @@ export default function App() {
 
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-zinc-950/80">
-          <p className="rounded-2xl border-2 border-dashed border-lime-400 px-10 py-8 text-lg font-semibold text-zinc-50">
-            Déposez l'image pour l'importer
-          </p>
+          <p className="rounded-2xl border-2 border-dashed border-lime-400 px-10 py-8 text-lg font-semibold text-zinc-50">{t("Déposez l'image pour l'importer")}</p>
         </div>
       )}
 

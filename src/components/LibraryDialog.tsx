@@ -34,6 +34,7 @@ import {
   type Artwork,
   type Folder,
 } from "../lib/library";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
 import { buttonClass, inputClass } from "./ui";
 
@@ -72,15 +73,13 @@ function saveBlob(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-const dateLabel = (ms: number) =>
-  new Date(ms).toLocaleDateString("fr-FR", {
+const dateLabel = (ms: number, locale: string) =>
+  new Date(ms).toLocaleDateString(locale, {
     day: "2-digit",
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
   });
-
-const plural = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
 export default function LibraryDialog({
   current,
@@ -95,6 +94,10 @@ export default function LibraryDialog({
   onDelete,
   onSavedNew,
 }: Props) {
+  const { lang, t } = useI18n();
+  /** « 3 créations » / « 3 creations » */
+  const plural = (n: number, mot: "création" | "dossier") =>
+    t(mot === "création" ? "{n} création{s}" : "{n} dossier{s}", { n, s: n > 1 ? "s" : "" });
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [items, setItems] = useState<Artwork[] | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -116,11 +119,11 @@ export default function LibraryDialog({
       .then(([list, fols]) => {
         setItems(list);
         setFolders(fols);
-        setName((n) => n || `Création ${list.length + 1}`);
+        setName((n) => n || t("Création {n}", { n: list.length + 1 }));
       })
       .catch(() => {
         setItems([]);
-        setName((n) => n || "Création 1");
+        setName((n) => n || t("Création {n}", { n: 1 }));
       });
   }, []);
 
@@ -172,7 +175,7 @@ export default function LibraryDialog({
   const createFolder = async (rawName: string, withSelection: boolean) => {
     const clean = rawName.trim() || "Nouveau dossier";
     const folder: Folder = { id: newFolderId(), name: clean, createdAt: Date.now() };
-    setFolders((prev) => [...prev, folder].sort((a, b) => a.name.localeCompare(b.name, "fr")));
+    setFolders((prev) => [...prev, folder].sort((a, b) => a.name.localeCompare(b.name, lang === "en" ? "en" : "fr")));
     await saveFolder(folder);
     if (withSelection && selected.size > 0) {
       const ids = [...selected];
@@ -182,9 +185,9 @@ export default function LibraryDialog({
         (prev ?? []).map((a) => (moved.has(a.id) ? { ...a, folder: folder.id } : a))
       );
       clearSelection();
-      notify(`${plural(ids.length, "création")} rangée${ids.length > 1 ? "s" : ""} dans « ${clean} »`);
+      notify(t("{n} création{s} rangée{s} dans « {folder} »", { n: ids.length, s: ids.length > 1 ? "s" : "", folder: clean }));
     } else {
-      notify(`Dossier « ${clean} » créé`);
+      notify(t("Dossier « {folder} » créé", { folder: clean }));
     }
     setFilter(folder.id);
     return folder;
@@ -195,10 +198,10 @@ export default function LibraryDialog({
     setRenaming(null);
     if (!clean || clean === folder.name) return;
     setFolders((prev) =>
-      prev.map((f) => (f.id === folder.id ? { ...f, name: clean } : f)).sort((a, b) => a.name.localeCompare(b.name, "fr"))
+      prev.map((f) => (f.id === folder.id ? { ...f, name: clean } : f)).sort((a, b) => a.name.localeCompare(b.name, lang === "en" ? "en" : "fr"))
     );
     await saveFolder({ ...folder, name: clean });
-    notify(`Dossier renommé en « ${clean} »`);
+    notify(t("Dossier renommé en « {folder} »", { folder: clean }));
   };
 
   const removeFolder = async (folder: Folder) => {
@@ -206,7 +209,7 @@ export default function LibraryDialog({
     setItems((prev) => (prev ?? []).map((a) => (a.folder === folder.id ? { ...a, folder: null } : a)));
     if (filter === folder.id) changeFilter(ALL);
     await deleteFolder(folder.id);
-    notify(`Dossier « ${folder.name} » supprimé — ses créations sont dans « Sans dossier »`);
+    notify(t("Dossier « {folder} » supprimé — ses créations sont dans « Sans dossier »", { folder: folder.name }));
   };
 
   const moveSelection = async (target: string | null) => {
@@ -217,14 +220,18 @@ export default function LibraryDialog({
     setItems((prev) => (prev ?? []).map((a) => (moved.has(a.id) ? { ...a, folder: target } : a)));
     clearSelection();
     notify(
-      `${plural(ids.length, "création")} → ${target ? `« ${folderName(target)} »` : "« Sans dossier »"}`
+      t("{n} création{s} → {folder}", {
+        n: ids.length,
+        s: ids.length > 1 ? "s" : "",
+        folder: target ? `« ${folderName(target)} »` : t("« Sans dossier »"),
+      })
     );
   };
 
   const removeSelection = async () => {
     if (selected.size === 0) return;
     const ids = [...selected];
-    if (!window.confirm(`Supprimer ${plural(ids.length, "création")} ? Cette action est définitive.`))
+    if (!window.confirm(t("Supprimer {n} création{s} ? Cette action est définitive.", { n: ids.length, s: ids.length > 1 ? "s" : "" })))
       return;
     for (const id of ids) {
       await deleteArtwork(id);
@@ -233,7 +240,7 @@ export default function LibraryDialog({
     const gone = new Set(ids);
     setItems((prev) => (prev ?? []).filter((a) => !gone.has(a.id)));
     clearSelection();
-    notify(`${plural(ids.length, "création")} supprimée${ids.length > 1 ? "s" : ""}`);
+    notify(t("{n} création{s} supprimée{s}", { n: ids.length, s: ids.length > 1 ? "s" : "" }));
   };
 
   /* ---------------- Création / ouverture ---------------- */
@@ -250,9 +257,14 @@ export default function LibraryDialog({
     setItems((prev) => [art, ...(prev ?? []).filter((a) => a.id !== art.id)]);
     setBusy(false);
     notify(
-      `« ${art.name} » enregistré${target ? ` dans « ${folderName(target)} »` : ""} comme nouvelle création`
+      target
+        ? t("« {name} » enregistré dans « {folder} » comme nouvelle création", {
+            name: art.name,
+            folder: folderName(target) ?? "",
+          })
+        : t("« {name} » enregistré comme nouvelle création", { name: art.name })
     );
-    setName(`Création ${(items?.length ?? 0) + 2}`);
+    setName(t("Création {n}", { n: (items?.length ?? 0) + 2 }));
     onSavedNew();
   };
 
@@ -265,7 +277,7 @@ export default function LibraryDialog({
   };
 
   const remove = async (art: Artwork) => {
-    if (!window.confirm(`Supprimer « ${art.name} » ? Cette action est définitive.`)) return;
+    if (!window.confirm(t("Supprimer « {name} » ? Cette action est définitive.", { name: art.name }))) return;
     await deleteArtwork(art.id);
     setItems((prev) => (prev ?? []).filter((a) => a.id !== art.id));
     setSelected((prev) => {
@@ -274,13 +286,13 @@ export default function LibraryDialog({
       return next;
     });
     onDelete(art.id);
-    notify("Création supprimée");
+    notify(t("Création supprimée"));
   };
 
   const downloadPng = async (art: Artwork) => {
     const blob = await exportPng(art, null);
     if (!blob) {
-      notify("L'export a échoué", true);
+      notify(t("L'export a échoué"), true);
       return;
     }
     saveBlob(blob, `${fileSafeName(art.name)}.png`);
@@ -293,7 +305,7 @@ export default function LibraryDialog({
         : autoThickness(art, { max: 5 });
     const mesh = buildModel(art, map, { cull: true });
     if (mesh.stats.boxes === 0) {
-      notify("Modèle vide : aucun pixel coloré", true);
+      notify(t("Modèle vide : aucun pixel coloré"), true);
       return;
     }
     const glb = encodeGlb(mesh, fileSafeName(art.name), { colors: "texture" });
@@ -311,7 +323,11 @@ export default function LibraryDialog({
     );
 
   const filterLabel =
-    filter === ALL ? "Toutes les créations" : filter === null ? "Sans dossier" : folderName(filter) ?? "";
+    filter === ALL
+      ? t("Toutes les créations")
+      : filter === null
+        ? t("Sans dossier")
+        : (folderName(filter) ?? "");
 
   return (
     <dialog
@@ -328,23 +344,23 @@ export default function LibraryDialog({
           <Library className="h-5 w-5 shrink-0 text-lime-400" />
           <div className="min-w-0">
             <h2 id="library-title" className="flex items-center gap-2 font-semibold">
-              Mes créations
+              {t("Mes créations")}
               {editingLabel !== null && (
                 <span className="rounded-full bg-lime-400/15 px-2 py-0.5 text-[11px] font-semibold text-lime-300 ring-1 ring-lime-400/40">
-                  modification : {editingLabel}
+                  {t("modification : {name}", { name: editingLabel })}
                 </span>
               )}
             </h2>
             <p className="text-xs text-zinc-400">
               {items === null
-                ? "Chargement…"
+                ? t("Chargement…")
                 : `${plural(counts.total, "création")} · ${plural(folders.length, "dossier")}`}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer"
+            aria-label={t("Fermer")}
             className={cn(buttonClass, "ml-auto")}
           >
             <X className="h-4 w-4" />
@@ -353,14 +369,14 @@ export default function LibraryDialog({
 
         <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 bg-zinc-950/50 px-5 py-3">
           <label className="text-xs text-zinc-300">
-            Nom
+            {t("Nom")}
             <input
               type="text"
               value={name}
               spellCheck={false}
               onChange={(e) => setName(e.target.value)}
               className={cn(inputClass, "mt-1 w-56")}
-              placeholder="Ma création"
+              placeholder={t("Ma création")}
             />
           </label>
           <button
@@ -371,15 +387,15 @@ export default function LibraryDialog({
           >
             <Save className="h-4 w-4" strokeWidth={2.5} />
             {editingLabel === null
-              ? "Enregistrer la création actuelle"
-              : "Enregistrer comme nouvelle création"}
+              ? t("Enregistrer la création actuelle")
+              : t("Enregistrer comme nouvelle création")}
           </button>
           <p className="mt-4 text-xs text-zinc-500">
             {editingLabel === null
               ? filter === ALL || filter === null
-                ? "Le pixel art et son modèle 3D (épaisseurs) sont conservés ensemble."
-                : `Elle sera rangée dans « ${folderName(filter)} ».`
-              : "Vous modifiez une création : « Modifier » l'enregistre directement, ce bouton en crée une nouvelle."}
+                ? t("Le pixel art et son modèle 3D (épaisseurs) sont conservés ensemble.")
+                : t("Elle sera rangée dans « {folder} ».", { folder: folderName(filter) ?? "" })
+              : t("Vous modifiez une création : « Modifier » l'enregistre directement, ce bouton en crée une nouvelle.")}
           </p>
         </div>
 
@@ -392,7 +408,7 @@ export default function LibraryDialog({
               className={cn(rowClass(filter === ALL), "w-auto shrink-0 sm:w-full")}
             >
               <Layers className="h-4 w-4 shrink-0" />
-              <span className="truncate whitespace-nowrap">Toutes</span>
+              <span className="truncate whitespace-nowrap">{t("Toutes")}</span>
               <span className="ml-auto tabular-nums opacity-60">{counts.total}</span>
             </button>
             <button
@@ -401,7 +417,7 @@ export default function LibraryDialog({
               className={cn(rowClass(filter === null), "w-auto shrink-0 sm:w-full")}
             >
               <FolderOpen className="h-4 w-4 shrink-0" />
-              <span className="truncate whitespace-nowrap">Sans dossier</span>
+              <span className="truncate whitespace-nowrap">{t("Sans dossier")}</span>
               <span className="ml-auto tabular-nums opacity-60">{counts.loose}</span>
             </button>
 
@@ -414,7 +430,7 @@ export default function LibraryDialog({
                     autoFocus
                     value={renaming.name}
                     spellCheck={false}
-                    aria-label="Nom du dossier"
+                    aria-label={t("Nom du dossier")}
                     onChange={(e) => setRenaming({ id: folder.id, name: e.target.value })}
                     onBlur={(e) => {
                       const value = e.target.value;
@@ -440,7 +456,7 @@ export default function LibraryDialog({
                     type="button"
                     onClick={() => changeFilter(folder.id)}
                     onDoubleClick={() => setRenaming({ id: folder.id, name: folder.name })}
-                    title="Double-clic pour renommer"
+                    title={t("Double-clic pour renommer")}
                     className={cn(rowClass(active), "min-w-0 flex-1")}
                   >
                     <FolderIcon className="h-4 w-4 shrink-0" />
@@ -453,8 +469,8 @@ export default function LibraryDialog({
                     <button
                       type="button"
                       onClick={() => setRenaming({ id: folder.id, name: folder.name })}
-                      aria-label={`Renommer ${folder.name}`}
-                      title="Renommer"
+                      aria-label={t("Renommer {name}", { name: folder.name })}
+                      title={t("Renommer")}
                       className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
                     >
                       <Pencil className="h-3 w-3" />
@@ -462,8 +478,8 @@ export default function LibraryDialog({
                     <button
                       type="button"
                       onClick={() => removeFolder(folder)}
-                      aria-label={`Supprimer ${folder.name}`}
-                      title="Supprimer le dossier (les créations sont conservées)"
+                      aria-label={t("Supprimer {name}", { name: folder.name })}
+                      title={t("Supprimer le dossier (les créations sont conservées)")}
                       className="rounded p-1 text-zinc-500 hover:bg-red-500/20 hover:text-red-300"
                     >
                       <Trash2 className="h-3 w-3" />
@@ -485,16 +501,14 @@ export default function LibraryDialog({
                   "mt-1 shrink-0 gap-1 text-xs whitespace-nowrap sm:w-full"
                 )}
               >
-                <FolderPlus className="h-3.5 w-3.5" />
-                Nouveau dossier
-              </button>
+                <FolderPlus className="h-3.5 w-3.5" />{t("Nouveau dossier")}</button>
             ) : (
               <input
                 autoFocus
                 value={newFolder}
                 spellCheck={false}
-                placeholder="Nom du dossier"
-                aria-label="Nom du nouveau dossier"
+                placeholder={t("Nom du dossier")}
+                aria-label={t("Nom du nouveau dossier")}
                 onChange={(e) => setNewFolder(e.target.value)}
                 onBlur={(e) => {
                   const value = e.target.value;
@@ -521,7 +535,9 @@ export default function LibraryDialog({
               <span className="font-semibold text-zinc-200">{filterLabel}</span>
               <span className="tabular-nums">
                 {plural(visible.length, "création")}
-                {selected.size > 0 ? ` · ${selected.size} sélectionnée${selected.size > 1 ? "s" : ""}` : ""}
+                {selected.size > 0
+                  ? t(" · {n} sélectionnée{s}", { n: selected.size, s: selected.size > 1 ? "s" : "" })
+                  : ""}
               </span>
               <div className="ml-auto flex items-center gap-1.5">
                 <button
@@ -530,18 +546,14 @@ export default function LibraryDialog({
                   disabled={visible.length === 0}
                   className={cn(buttonClass, "gap-1 px-2 py-1 text-xs")}
                 >
-                  <SquareCheck className="h-3.5 w-3.5" />
-                  Tout sélectionner
-                </button>
+                  <SquareCheck className="h-3.5 w-3.5" />{t("Tout sélectionner")}</button>
                 {selected.size > 0 && (
                   <button
                     type="button"
                     onClick={clearSelection}
                     className={cn(buttonClass, "gap-1 px-2 py-1 text-xs")}
                   >
-                    <X className="h-3.5 w-3.5" />
-                    Désélectionner
-                  </button>
+                    <X className="h-3.5 w-3.5" />{t("Désélectionner")}</button>
                 )}
               </div>
             </div>
@@ -550,11 +562,11 @@ export default function LibraryDialog({
               <div className="flex flex-wrap items-center gap-2 border-b border-lime-400/20 bg-lime-400/5 px-4 py-2 text-xs">
                 <span className="flex items-center gap-1.5 font-semibold text-lime-300">
                   <Check className="h-4 w-4" strokeWidth={2.5} />
-                  {selected.size} sélectionnée{selected.size > 1 ? "s" : ""}
+                  {t("{n} sélectionnée{s}", { n: selected.size, s: selected.size > 1 ? "s" : "" })}
                 </span>
                 <label className="ml-2 flex items-center gap-1.5 text-zinc-300">
                   <FolderInput className="h-3.5 w-3.5" />
-                  Déplacer vers
+                  {t("Déplacer vers")}
                   <select
                     value=""
                     onChange={(e) => {
@@ -563,11 +575,11 @@ export default function LibraryDialog({
                       if (!value) return;
                       void moveSelection(value === "none" ? null : value);
                     }}
-                    aria-label="Déplacer la sélection vers un dossier"
+                    aria-label={t("Déplacer la sélection vers un dossier")}
                     className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 outline-none focus:border-lime-400"
                   >
-                    <option value="">Choisir…</option>
-                    <option value="none">Sans dossier</option>
+                    <option value="">{t("Choisir…")}</option>
+                    <option value="none">{t("Sans dossier")}</option>
                     {folders.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.name}
@@ -583,11 +595,9 @@ export default function LibraryDialog({
                     );
                   }}
                   className={cn(buttonClass, "gap-1 px-2 py-1 text-xs")}
-                  title="Créer un dossier et y ranger la sélection"
+                  title={t("Créer un dossier et y ranger la sélection")}
                 >
-                  <FolderPlus className="h-3.5 w-3.5" />
-                  Dossier avec la sélection
-                </button>
+                  <FolderPlus className="h-3.5 w-3.5" />{t("Dossier avec la sélection")}</button>
                 <button
                   type="button"
                   onClick={() => void removeSelection()}
@@ -596,9 +606,7 @@ export default function LibraryDialog({
                     "ml-auto gap-1 px-2 py-1 text-xs text-red-300 hover:bg-red-500/20 hover:text-red-200"
                   )}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Supprimer
-                </button>
+                  <Trash2 className="h-3.5 w-3.5" />{t("Supprimer")}</button>
               </div>
             )}
 
@@ -606,10 +614,10 @@ export default function LibraryDialog({
               {items !== null && visible.length === 0 && (
                 <div className="rounded-xl border border-dashed border-zinc-700 p-8 text-center text-sm text-zinc-400">
                   {counts.total === 0
-                    ? "Enregistrez votre dessin avec le bouton ci-dessus : il apparaîtra ici avec son aperçu en pixel art, son volume 3D et ses boutons de téléchargement."
+                    ? t("Enregistrez votre dessin avec le bouton ci-dessus : il apparaîtra ici avec son aperçu en pixel art, son volume 3D et ses boutons de téléchargement.")
                     : filter === ALL
-                      ? "Aucune création."
-                      : "Ce dossier est vide : sélectionnez des créations puis « Déplacer vers » pour les y ranger."}
+                      ? t("Aucune création.")
+                      : t("Ce dossier est vide : sélectionnez des créations puis « Déplacer vers » pour les y ranger.")}
                 </div>
               )}
 
@@ -633,9 +641,9 @@ export default function LibraryDialog({
                           }}
                           width={PREVIEW}
                           height={PREVIEW}
-                          aria-label={`Aperçu pixel art de ${art.name}`}
+                          aria-label={t("Aperçu pixel art de {name}", { name: art.name })}
                           onClick={() => onOpen(art)}
-                          title="Ouvrir dans l'éditeur"
+                          title={t("Ouvrir dans l'éditeur")}
                           className="h-[104px] w-1/2 cursor-pointer rounded-md bg-[repeating-conic-gradient(#3f3f46_0_25%,#27272a_0_50%)] bg-[length:16px_16px]"
                         />
                         <canvas
@@ -644,9 +652,9 @@ export default function LibraryDialog({
                           }}
                           width={PREVIEW}
                           height={PREVIEW}
-                          aria-label={`Aperçu 3D de ${art.name}`}
+                          aria-label={t("Aperçu 3D de {name}", { name: art.name })}
                           onClick={() => onOpen(art)}
-                          title="Ouvrir dans l'éditeur (modèle 3D)"
+                          title={t("Ouvrir dans l'éditeur (modèle 3D)")}
                           className="h-[104px] w-1/2 cursor-pointer rounded-md bg-zinc-900"
                         />
                         <label
@@ -656,14 +664,14 @@ export default function LibraryDialog({
                               ? "bg-lime-400 text-zinc-950 ring-lime-300"
                               : "bg-zinc-950/80 text-transparent ring-zinc-600 hover:text-zinc-300"
                           )}
-                          title={picked ? "Retirer de la sélection" : "Sélectionner"}
+                          title={picked ? t("Retirer de la sélection") : t("Sélectionner")}
                         >
                           <Check className="h-3.5 w-3.5" strokeWidth={3} />
                           <input
                             type="checkbox"
                             checked={picked}
                             onChange={() => toggle(art.id)}
-                            aria-label={`Sélectionner ${art.name}`}
+                            aria-label={t("Sélectionner {name}", { name: art.name })}
                             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                           />
                         </label>
@@ -673,7 +681,7 @@ export default function LibraryDialog({
                         type="text"
                         value={art.name}
                         spellCheck={false}
-                        aria-label="Nom de la création"
+                        aria-label={t("Nom de la création")}
                         onChange={(e) => {
                           const value = e.target.value;
                           setItems((prev) =>
@@ -686,15 +694,15 @@ export default function LibraryDialog({
                         )}
                       />
                       <p className="flex flex-wrap items-center gap-1 px-1 text-[11px] tabular-nums text-zinc-500">
-                        {art.width} × {art.height} px · {dateLabel(art.updatedAt)}
+                        {art.width} × {art.height} px · {dateLabel(art.updatedAt, lang === "en" ? "en-GB" : "fr-FR")}
                         {art.folder && filter === ALL && (
                           <span className="rounded bg-zinc-800 px-1 text-zinc-300">
-                            {folderName(art.folder) ?? "dossier supprimé"}
+                            {folderName(art.folder) ?? t("dossier supprimé")}
                           </span>
                         )}
                         {editingId === art.id && (
                           <span className="rounded bg-lime-400/15 px-1 font-semibold text-lime-300">
-                            en modification
+                            {t("en modification")}
                           </span>
                         )}
                       </p>
@@ -707,34 +715,28 @@ export default function LibraryDialog({
                             buttonClass,
                             "gap-1 bg-lime-400 text-xs text-zinc-950 hover:bg-lime-300"
                           )}
-                          title="Modifier cette création : les changements y sont enregistrés directement"
+                          title={t("Modifier cette création : les changements y sont enregistrés directement")}
                         >
-                          <Pencil className="h-3.5 w-3.5" strokeWidth={2.5} />
-                          Modifier
-                        </button>
+                          <Pencil className="h-3.5 w-3.5" strokeWidth={2.5} />{t("Modifier")}</button>
                         <button
                           type="button"
                           onClick={() => onOpen(art)}
                           className={cn(buttonClass, "gap-1 text-xs")}
-                          title="Ouvrir une copie dans l'éditeur (la création reste intacte)"
+                          title={t("Ouvrir une copie dans l'éditeur (la création reste intacte)")}
                         >
-                          <FolderOpen className="h-3.5 w-3.5" />
-                          Ouvrir
-                        </button>
+                          <FolderOpen className="h-3.5 w-3.5" />{t("Ouvrir")}</button>
                         <button
                           type="button"
                           onClick={() => downloadPng(art)}
                           className={cn(buttonClass, "gap-1 text-xs")}
-                          title="Télécharger le PNG"
+                          title={t("Télécharger le PNG")}
                         >
-                          <Download className="h-3.5 w-3.5" />
-                          PNG
-                        </button>
+                          <Download className="h-3.5 w-3.5" />{t("PNG")}</button>
                         <button
                           type="button"
                           onClick={() => downloadGlb(art)}
                           className={cn(buttonClass, "gap-1 text-xs")}
-                          title="Télécharger le modèle .glb"
+                          title={t("Télécharger le modèle .glb")}
                         >
                           <FileBox className="h-3.5 w-3.5" />
                           .glb
@@ -746,11 +748,9 @@ export default function LibraryDialog({
                             buttonClass,
                             "col-span-2 gap-1 text-xs text-red-300 hover:bg-red-500/20 hover:text-red-200"
                           )}
-                          title="Supprimer"
+                          title={t("Supprimer")}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Suppr.
-                        </button>
+                          <Trash2 className="h-3.5 w-3.5" />{t("Suppr.")}</button>
                       </div>
                     </div>
                   );

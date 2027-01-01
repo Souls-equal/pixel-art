@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { drawPixels, type Snapshot } from "../lib/art";
 import type { Thickness } from "../lib/model3d";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
 
 interface PixelCanvasProps {
@@ -54,6 +55,7 @@ export default function PixelCanvas({
   onMove,
   onUp,
 }: PixelCanvasProps) {
+  const { t } = useI18n();
   const { width, height, pixels } = doc;
   const drawRef = useRef<HTMLCanvasElement | null>(null);
   const veilRef = useRef<HTMLCanvasElement | null>(null);
@@ -150,7 +152,7 @@ export default function PixelCanvas({
         }}
         width={width}
         height={height}
-        aria-label={`Zone de dessin de ${width} par ${height} pixels`}
+        aria-label={t("Zone de dessin de {w} par {h} pixels", { w: width, h: height })}
         className={cn(
           "absolute inset-0 h-full w-full touch-none select-none",
           zoom >= 1 && "pixelated",
@@ -220,8 +222,8 @@ export default function PixelCanvas({
           }}
         >
           {thickness[insideHover.y * width + insideHover.x] > 0
-            ? `ép. ${thickness[insideHover.y * width + insideHover.x]}`
-            : "1 px"}
+            ? t("ép. {n}", { n: thickness[insideHover.y * width + insideHover.x] })
+            : t("1 px")}
         </div>
       )}
 

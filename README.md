@@ -17,6 +17,25 @@ npm run build     # génère dist/index.html
 npm run preview   # prévisualise le build
 ```
 
+## Français / anglais
+
+L'interface est **bilingue** : un bouton dans l'en-tête (icône de langues,
+interrupteur et code `FR` / `EN`) bascule tout le site d'une langue à l'autre.
+Le français reste la langue par défaut ; le choix est mémorisé dans
+`localStorage` (`pixel-studio:lang`) et l'attribut `lang` du document suit.
+
+Techniquement, la clé de traduction est **le texte français** : le code écrit
+`t("Mes créations")`, et une chaîne absente du dictionnaire anglais s'affiche
+simplement en français plutôt que de casser l'écran — on peut donc traduire
+incrémentalement. Les variables s'interpolent avec des accolades
+(`t("Zone de {w} × {h} px", { w, h })`), et un `#` dans la clé lève une
+ambiguïté (`"Annuler#undo"` s'affiche « Annuler » en français, « Undo » en
+anglais, alors que `"Annuler"` seul donne « Cancel »).
+
+- `src/lib/i18n.tsx` : `LanguageProvider`, `useI18n()`, `translate()`,
+  persistance et bascule.
+- `src/lib/i18nEn.ts` : le dictionnaire anglais (une entrée par texte).
+
 ## Deux modes
 
 **Pixel art** (2D) : dessin, calques de couleur, import d'image, export PNG.
