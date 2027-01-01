@@ -380,4 +380,13 @@ export const EN: Record<string, string> = {
   "{n} cases sélectionnées": "{n} cells selected",
   "Par couleur": "By colour",
   "Par couleur (K) — cliquez une case : toutes les cases de la même couleur sont sélectionnées, même non contiguës. Copiez (Ctrl+C), coupez (Ctrl+X), dupliquez (Ctrl+D) ou déplacez-les à la souris.": "By colour (K) — click a cell: every cell of that colour is selected, even non-contiguous ones. Copy (Ctrl+C), cut (Ctrl+X), duplicate (Ctrl+D) or drag them with the mouse.",
+  "Export .glb / .zip": "Export .glb / .zip",
+  "Nom du modèle (.glb)": "Model name (.glb)",
+  "Nom de la texture (.png)": "Texture name (.png)",
+  "Nom du pack (dossier du ZIP)": "Pack name (ZIP folder)",
+  "Pack textures + modèles (.zip)": "Textures + models pack (.zip)",
+  "Archive ZIP de toutes les créations, prête pour un pack de textures : <pack>/textures/<nom>.png et <pack>/models/<nom>.glb. Le dessin courant utilise les noms ci-dessus ; les autres gardent le nom de leur création.": "ZIP archive of every creation, ready as a texture pack: <pack>/textures/<name>.png and <pack>/models/<name>.glb. The current drawing uses the names above; the others keep their creation name.",
+  "Le dessin est vide : rien à exporter": "The drawing is empty: nothing to export",
+  "Pack .zip : {textures} textures, {models} modèles, {skipped} sans modèle (sans volume ou trop dense)": "Pack .zip: {textures} textures, {models} models, {skipped} without a model (no volume or too dense)",
+  "Pack .zip : {textures} textures, {models} modèles": "Pack .zip: {textures} textures, {models} models",
 };

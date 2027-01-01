@@ -1,4 +1,14 @@
-import { Box, ClipboardPaste, Copy, Layers, Palette, Plus, Sparkles, TriangleAlert } from "lucide-react";
+import {
+  Box,
+  ClipboardPaste,
+  Copy,
+  FileArchive,
+  Layers,
+  Palette,
+  Plus,
+  Sparkles,
+  TriangleAlert,
+} from "lucide-react";
 import type { ResizeMode } from "../lib/art";
 import { MAX_THICKNESS, type ModelColorSource, type ModelMesh } from "../lib/model3d";
 import type { ReliefStamp } from "../lib/reliefClipboard";
@@ -31,9 +41,18 @@ interface Props {
   stats: ModelMesh["stats"];
   cull: boolean;
   onCullChange: (v: boolean) => void;
+  /** Nom du modèle `.glb` */
   fileName: string;
   onFileNameChange: (v: string) => void;
+  /** Nom de la texture `.png` du pack */
+  textureName: string;
+  onTextureNameChange: (v: string) => void;
+  /** Nom du dossier du pack dans l'archive */
+  packName: string;
+  onPackNameChange: (v: string) => void;
   onExport: () => void;
+  /** Archive ZIP de toutes les créations : textures + modèles */
+  onExportPack: () => void;
   onExtrudeAll: () => void;
   onFlattenAll: () => void;
 }
@@ -60,7 +79,12 @@ export default function ModelPanel({
   onCullChange,
   fileName,
   onFileNameChange,
+  textureName,
+  onTextureNameChange,
+  packName,
+  onPackNameChange,
   onExport,
+  onExportPack,
   onExtrudeAll,
   onFlattenAll,
 }: Props) {
@@ -237,7 +261,7 @@ export default function ModelPanel({
         <p className="mt-2 text-xs text-zinc-500">{t("« Tout extruder » applique {n} px à tous les pixels colorés ; « Tout aplatir » ramène tout le modèle à 1 px.", { n: thickness })}</p>
       </Section>
 
-      <Section title={t("Export .glb")}>
+      <Section title={t("Export .glb / .zip")}>
         <Segmented<ModelColorSource>
           label={t("Couleurs du modèle")}
           value={colorSource}
@@ -252,16 +276,38 @@ export default function ModelPanel({
             ? t("Une palette PNG est intégrée au fichier : un seul matériau, donc compatible avec les moteurs limités à 8 matériaux.")
             : t("Les couleurs sont portées par les sommets : un seul matériau, aucun fichier image.")}
         </p>
-        <label className="text-xs text-zinc-300">
-          {t("Nom du fichier")}
-          <input
-            type="text"
-            value={fileName}
-            spellCheck={false}
-            onChange={(e) => onFileNameChange(e.target.value)}
-            className={cn(inputClass, "mt-1")}
-          />
-        </label>
+        <div className="grid gap-2">
+          <label className="text-xs text-zinc-300">
+            {t("Nom du modèle (.glb)")}
+            <input
+              type="text"
+              value={fileName}
+              spellCheck={false}
+              onChange={(e) => onFileNameChange(e.target.value)}
+              className={cn(inputClass, "mt-1")}
+            />
+          </label>
+          <label className="text-xs text-zinc-300">
+            {t("Nom de la texture (.png)")}
+            <input
+              type="text"
+              value={textureName}
+              spellCheck={false}
+              onChange={(e) => onTextureNameChange(e.target.value)}
+              className={cn(inputClass, "mt-1")}
+            />
+          </label>
+          <label className="text-xs text-zinc-300">
+            {t("Nom du pack (dossier du ZIP)")}
+            <input
+              type="text"
+              value={packName}
+              spellCheck={false}
+              onChange={(e) => onPackNameChange(e.target.value)}
+              className={cn(inputClass, "mt-1")}
+            />
+          </label>
+        </div>
         <button
           type="button"
           onClick={onExport}
@@ -271,6 +317,23 @@ export default function ModelPanel({
           <Box className="h-4 w-4" strokeWidth={2.5} />{t("Exporter le modèle")}</button>
         <p className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-zinc-400">
           <Palette className="mt-0.5 h-3.5 w-3.5 shrink-0" />{t("Fichier glTF binaire (.glb) : un bloc par pixel extrudé, un seul matériau. 1 px = 1 unité, centré sur l'origine.")}</p>
+
+        <button
+          type="button"
+          onClick={onExportPack}
+          className={cn(buttonClass, "mt-4 flex w-full items-center justify-center gap-2 text-xs")}
+        >
+          <FileArchive className="h-4 w-4" />
+          {t("Pack textures + modèles (.zip)")}
+        </button>
+        <p className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-zinc-500">
+          <FileArchive className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            {t(
+              "Archive ZIP de toutes les créations, prête pour un pack de textures : <pack>/textures/<nom>.png et <pack>/models/<nom>.glb. Le dessin courant utilise les noms ci-dessus ; les autres gardent le nom de leur création."
+            )}
+          </span>
+        </p>
       </Section>
     </div>
   );
