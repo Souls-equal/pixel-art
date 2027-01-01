@@ -193,8 +193,14 @@ et sa date.
   épaisseurs dans l'éditeur, **en copie** : la création de la galerie reste
   intacte ; Ctrl+Z revient au dessin précédent.
 - Le bouton d'enregistrement du dialogue devient « Enregistrer comme nouvelle
-  création » pendant une modification : il crée une entrée séparée et détache la
-  copie.
+  création » pendant une modification : il crée une entrée séparée **sans
+  interrompre la modification**. La création éditée reste liée et continue d'être
+  mise à jour : on peut donc enregistrer autant de fois que voulu, et empiler
+  plusieurs copies sous des noms différents dans la même session.
+- **Ctrl+S** (⌘S sur Mac) enregistre immédiatement dans la création en cours de
+  modification. Hors modification, il ouvre la galerie avec le champ du nom déjà
+  rempli et sélectionné : il ne reste qu'à choisir un nom puis « Enregistrer » —
+  la page n'est jamais enregistrée par le navigateur.
 - **PNG** et **.glb** téléchargent depuis la galerie — **seul endroit d'où
   l'on télécharge** —, sous le nom de fichier de la création (voir ci-dessous) ;
   le PNG est toujours **à fond transparent**, et un dessin sans volume est bombé
@@ -318,6 +324,25 @@ Pour isoler un élément d'une planche (une épée d'un pack 32 × 32, par exemp
 
 De gauche à droite : la sélection d'origine (JPEG de 208 px), le rendu « Bloc »
 en 32 × 32 (net, sans dégradé) et une réduction par moyenne classique (floue).
+
+## Modèle de référence (.glb)
+
+Un modèle `.glb` peut être importé comme **calque de fond** : il s'affiche en
+**gris translucide** derrière le dessin, ce qui permet de peindre par-dessus —
+utile pour reprendre un modèle existant d'un pack de textures.
+
+- Panneau **Modèle en arrière-plan** (modes 2D et 3D) : bouton d'import, nom du
+  fichier et nombre de triangles, curseur d'**opacité** (10 à 100 %),
+  **Masquer / Afficher** le calque et **Retirer le modèle**.
+- Le calque est **non destructif** : il ne modifie aucun pixel, n'entre pas dans
+  l'historique (Ctrl+Z ne le concerne pas) et n'est **jamais exporté** — ni dans
+  le PNG, ni dans le `.glb`, ni dans le pack `.zip`.
+- Seule la géométrie est lue (nœuds, primitives triangulaires) ; les matériaux et
+  textures du fichier sont ignorés. La vue est une projection de face à la taille
+  de la toile, plus claire là où la surface est proche.
+- Un `.glb` **glissé-déposé** ou **collé** (Ctrl+V) dans l'éditeur devient aussi
+  un calque de référence ; les images continuent, elles, de passer par l'import
+  d'image.
 
 ## Modèles 3D des neuf épées
 

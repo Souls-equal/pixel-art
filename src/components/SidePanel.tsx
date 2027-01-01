@@ -11,6 +11,7 @@ import {
 } from "../lib/art";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
+import ReferencePanel, { type ReferenceLayer } from "./ReferencePanel";
 import ZoneSizeForm from "./ZoneSizeForm";
 import { ColorWell, Section, buttonClass, inputClass } from "./ui";
 
@@ -98,6 +99,8 @@ interface SidePanelProps {
   onRemoveCustomColor: (c: string) => void;
   onChooseImage: () => void;
   onLoadTemplate: (t: ArtTemplate) => void;
+  /** Calque de référence importé (modèle `.glb` en fond gris translucide) */
+  reference: ReferenceLayer;
 }
 
 export default function SidePanel(props: SidePanelProps) {
@@ -126,6 +129,8 @@ export default function SidePanel(props: SidePanelProps) {
           )}
         </p>
       </Section>
+
+      <ReferencePanel {...props.reference} />
 
       <Section title={t("Couleur")}>
         <div className="flex items-center gap-3">

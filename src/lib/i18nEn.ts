@@ -277,7 +277,6 @@ export const EN: Record<string, string> = {
   "{n} épées ajoutées à « Mes créations » (temporaire)": "{n} swords added to “My creations” (temporary)",
   "{n} textures 512 × 512 ajoutées à « Mes créations »": "{n} 512 × 512 textures added to “My creations”",
   "{n} créations rangées dans « Épées » et « Textures »": "{n} creations filed into “Swords” and “Textures”",
-  "Nouvelle création enregistrée — la modification en cours est terminée": "New creation saved — the current edit is finished",
   "1 px": "1 px",
   "Étapes": "Steps",
   " · {n} sélectionnée{s}": " · {n} selected",
@@ -395,4 +394,24 @@ export const EN: Record<string, string> = {
   "Modèle .glb disponible": ".glb model available",
   "Aucun item ne correspond": "No matching item",
   "Item « {item} » appliqué : {files}": "Item “{item}” applied: {files}",
+  // Modèle importé en calque de référence
+  "Modèle en arrière-plan": "Background model",
+  "Changer de modèle (.glb)": "Change model (.glb)",
+  "Importer un modèle (.glb)": "Import a model (.glb)",
+  "{n} triangles": "{n} triangles",
+  "Retirer le modèle": "Remove model",
+  "Opacité du calque": "Layer opacity",
+  "Masquer le calque": "Hide layer",
+  "Afficher le calque": "Show layer",
+  "Le modèle s'affiche en gris translucide derrière le dessin : il sert de repère pour peindre. Il n'est ni exporté ni modifié par le pinceau.":
+    "The model is shown in translucent grey behind the drawing: it is a guide for painting. It is never exported nor changed by the brush.",
+  "Modèle « {name} » ajouté en calque de référence ({n} triangles)":
+    "Model “{name}” added as a reference layer ({n} triangles)",
+  "Ce fichier n'est pas un modèle .glb lisible": "This file is not a readable .glb model",
+  "Calque de référence retiré": "Reference layer removed",
+  "« {name} » enregistré": "“{name}” saved",
+  "Nouvelle création enregistrée": "New creation saved",
+  "Nouvelle création enregistrée — vous modifiez toujours « {name} »":
+    "New creation saved — you are still editing “{name}”",
+  "Choisissez un nom puis « Enregistrer »": "Choose a name, then “Save”",
 };

@@ -54,6 +54,7 @@ import {
   type Tool,
 } from "./lib/art";
 import { loadImportSource, type ImportSource } from "./lib/importImage";
+import { parseGlb, renderReference, type RefMesh } from "./lib/modelImport";
 import {
   MAX_THICKNESS,
   buildModel,
@@ -306,6 +307,15 @@ export default function App() {
    */
   const editingRef = useRef<Artwork | null>(null);
   const [editingLabel, setEditingLabel] = useState<string | null>(null);
+  /** Modèle importé : calque gris translucide derrière le dessin, jamais exporté */
+  const [referenceMesh, setReferenceMesh] = useState<RefMesh | null>(null);
+  const [referenceName, setReferenceName] = useState<string | null>(null);
+  const [referenceTriangles, setReferenceTriangles] = useState(0);
+  const [referenceOpacity, setReferenceOpacity] = useState(42);
+  const [referenceVisible, setReferenceVisible] = useState(true);
+  const referenceInputRef = useRef<HTMLInputElement>(null);
+  /** Ctrl+S hors modification : la galerie s'ouvre avec le nom à choisir */
+  const [askName, setAskName] = useState(false);
   /** Relief copié depuis un autre modèle, prêt à être collé */
   const [reliefClip, setReliefClip] = useState<ReliefStamp | null>(null);
   /** Gestionnaire de molette courant : zoom, ou tolérance de l'outil Remplacer */
@@ -939,6 +949,37 @@ export default function App() {
     [notify, t]
   );
 
+  /** Modèle `.glb` importé : on n'en garde que la géométrie, en fond gris */
+  const openReferenceModel = useCallback(
+    async (file: File) => {
+      try {
+        const mesh = parseGlb(await file.arrayBuffer());
+        const triangles = mesh.triangles.length / 3;
+        if (!triangles) throw new Error("vide");
+        setReferenceMesh(mesh);
+        setReferenceName(file.name);
+        setReferenceTriangles(triangles);
+        setReferenceVisible(true);
+        notify(
+          t("Modèle « {name} » ajouté en calque de référence ({n} triangles)", {
+            name: file.name,
+            n: triangles,
+          })
+        );
+      } catch {
+        notify(t("Ce fichier n'est pas un modèle .glb lisible"), true);
+      }
+    },
+    [notify, t]
+  );
+
+  const clearReferenceModel = () => {
+    setReferenceMesh(null);
+    setReferenceName(null);
+    setReferenceTriangles(0);
+    notify(t("Calque de référence retiré"));
+  };
+
   const applyImport = (next: Snapshot) => {
     setSelection(null);
     commitScene(next, emptyThickness(next.width, next.height));
@@ -1071,6 +1112,18 @@ export default function App() {
     notify(t("« {name} » mis à jour — la suite ne sera plus enregistrée dans la galerie", { name }));
   };
 
+  /** Ctrl+S : enregistre dans la création éditée, sinon demande un nom */
+  const saveNow = () => {
+    const base = editingRef.current;
+    if (base) {
+      commitEditing();
+      notify(t("« {name} » enregistré", { name: editingRef.current?.name ?? base.name }));
+      return;
+    }
+    setAskName(true);
+    setLibraryOpen(true);
+  };
+
   /** Volume déduit de la forme et des couleurs : bombé, contour mince, accents saillants */
   const applyRelief = () => {
     if (!docRef.current.pixels.some((p) => p !== 0)) {
@@ -1189,8 +1242,14 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (dialogOpen) return;
       const el = e.target as HTMLElement;
-      if (el instanceof HTMLInputElement && el.type !== "range") return;
       const key = e.key.toLowerCase();
+      // Ctrl+S / ⌘S : enregistre (ou demande un nom) sans passer par la touche « s »
+      if ((e.ctrlKey || e.metaKey) && key === "s") {
+        e.preventDefault();
+        if (!libraryOpen) saveNow();
+        return;
+      }
+      if (el instanceof HTMLInputElement && el.type !== "range") return;
       if (e.ctrlKey || e.metaKey) {
         // Copier / couper / coller / dupliquer une sélection, et l'historique
         if (key === "c") {
@@ -1264,7 +1323,13 @@ export default function App() {
     if (dialogOpen) return;
     const hasFile = (e: DragEvent) => e.dataTransfer?.types.includes("Files");
     const onPaste = (e: ClipboardEvent) => {
-      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+      const files = [...(e.clipboardData?.files ?? [])];
+      const model = files.find((f) => /\.glb$/i.test(f.name));
+      if (model) {
+        void openReferenceModel(model);
+        return;
+      }
+      const file = files.find((f) => f.type.startsWith("image/"));
       if (file) openImport(file);
     };
     const onOver = (e: DragEvent) => {
@@ -1280,7 +1345,8 @@ export default function App() {
       const file = e.dataTransfer?.files[0];
       if (!file) return;
       e.preventDefault();
-      openImport(file);
+      if (/\.glb$/i.test(file.name)) void openReferenceModel(file);
+      else openImport(file);
     };
     window.addEventListener("paste", onPaste);
     window.addEventListener("dragover", onOver);
@@ -1292,7 +1358,7 @@ export default function App() {
       window.removeEventListener("dragleave", onLeave);
       window.removeEventListener("drop", onDrop);
     };
-  }, [dialogOpen, openImport]);
+  }, [dialogOpen, openImport, openReferenceModel]);
 
   /* ---------------- Aperçu du modèle 3D ---------------- */
 
@@ -1302,6 +1368,13 @@ export default function App() {
     [mode, doc, deferredThickness, cullFaces]
   );
   const modelStats = mesh?.stats ?? { boxes: 0, triangles: 0, truncated: false, maxThickness: 0 };
+
+  /** Calque de référence projeté à la taille de la toile (gris opaque, l'opacité passe par le CSS) */
+  const referenceImage = useMemo(() => {
+    if (!referenceMesh || !referenceVisible) return null;
+    const data = renderReference(referenceMesh, doc.width, doc.height, { alpha: 1 });
+    return data ? { data, width: doc.width, height: doc.height } : null;
+  }, [referenceMesh, referenceVisible, doc.width, doc.height]);
 
   /* ---------------- Aperçu de l'outil Remplacer ---------------- */
 
@@ -1332,6 +1405,16 @@ export default function App() {
   /* ---------------- Rendu ---------------- */
 
   const chooseFile = () => fileInputRef.current?.click();
+  const referenceLayer = {
+    name: referenceName,
+    triangles: referenceTriangles,
+    opacity: referenceOpacity,
+    visible: referenceVisible,
+    onChoose: () => referenceInputRef.current?.click(),
+    onOpacityChange: setReferenceOpacity,
+    onToggleVisible: () => setReferenceVisible((v) => !v),
+    onClear: clearReferenceModel,
+  };
   const zoomLabel = zoom >= 1 ? `${zoom}×` : `${Math.round(zoom * 100)} %`;
 
   return (
@@ -1480,6 +1563,8 @@ export default function App() {
                   brush={tool === "fill" || tool === "picker" ? 1 : brush}
                   showBrush={tool !== "pan" && tool !== "wand"}
                   thickness={mode === "3d" ? thickness : null}
+                  reference={referenceImage}
+                  referenceAlpha={referenceOpacity / 100}
                   highlight={replacePreview?.mask ?? null}
                   selection={selection}
                   note={replaceNote}
@@ -1596,6 +1681,7 @@ export default function App() {
               onCullChange={setCullFaces}
               onExtrudeAll={extrudeAll}
               onFlattenAll={flattenAll}
+              reference={referenceLayer}
             />
           ) : (
           <SidePanel
@@ -1612,6 +1698,7 @@ export default function App() {
             onRemoveCustomColor={(c) => setCustomColors((prev) => prev.filter((v) => v !== c))}
             onChooseImage={chooseFile}
             onLoadTemplate={loadTemplate}
+            reference={referenceLayer}
           />
           )}
         </aside>
@@ -1629,6 +1716,18 @@ export default function App() {
         }}
       />
 
+      <input
+        ref={referenceInputRef}
+        type="file"
+        accept=".glb,model/gltf-binary"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void openReferenceModel(file);
+          e.target.value = "";
+        }}
+      />
+
       {libraryOpen && (
         <LibraryDialog
           current={doc}
@@ -1638,7 +1737,11 @@ export default function App() {
           editingLabel={editingLabel}
           onOpen={openArtwork}
           onEdit={editArtwork}
-          onClose={() => setLibraryOpen(false)}
+          askName={askName}
+          onClose={() => {
+            setLibraryOpen(false);
+            setAskName(false);
+          }}
           onRename={(art) => {
             if (editingRef.current?.id !== art.id) return;
             editingRef.current = { ...editingRef.current, name: art.name };
@@ -1651,10 +1754,16 @@ export default function App() {
             }
           }}
           onSavedNew={() => {
-            if (!editingRef.current) return;
-            editingRef.current = null;
-            setEditingLabel(null);
-            notify(t("Nouvelle création enregistrée — la modification en cours est terminée"));
+            // Enregistrer sous : on garde la modification en cours ouverte pour
+            // pouvoir enregistrer autant de fois que voulu ensuite.
+            setAskName(false);
+            notify(
+              editingRef.current
+                ? t("Nouvelle création enregistrée — vous modifiez toujours « {name} »", {
+                    name: editingRef.current.name,
+                  })
+                : t("Nouvelle création enregistrée")
+            );
           }}
         />
       )}

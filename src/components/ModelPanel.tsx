@@ -4,6 +4,7 @@ import { MAX_THICKNESS, type ModelMesh } from "../lib/model3d";
 import type { ReliefStamp } from "../lib/reliefClipboard";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
+import ReferencePanel, { type ReferenceLayer } from "./ReferencePanel";
 import ZoneSizeForm from "./ZoneSizeForm";
 import { Section, Slider, Toggle, buttonClass } from "./ui";
 
@@ -31,6 +32,8 @@ interface Props {
   onCullChange: (v: boolean) => void;
   onExtrudeAll: () => void;
   onFlattenAll: () => void;
+  /** Calque de référence importé (modèle `.glb` en fond gris translucide) */
+  reference: ReferenceLayer;
 }
 
 export default function ModelPanel({
@@ -53,6 +56,7 @@ export default function ModelPanel({
   onCullChange,
   onExtrudeAll,
   onFlattenAll,
+  reference,
 }: Props) {
   const { lang, t } = useI18n();
   return (
@@ -60,6 +64,8 @@ export default function ModelPanel({
       <Section title={t("Taille de la zone")}>
         <ZoneSizeForm width={width} height={height} onResize={onResize} />
       </Section>
+
+      <ReferencePanel {...reference} />
 
       <Section title={t("Épaisseur à appliquer")}>
         <Slider

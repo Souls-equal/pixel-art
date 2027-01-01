@@ -61,8 +61,10 @@ interface Props {
   onClose: () => void;
   onRename: (artwork: Artwork) => void;
   onDelete: (id: string) => void;
-  /** Une nouvelle création vient d'être enregistrée (la copie est détachée) */
+  /** Une nouvelle création vient d'être enregistrée (la modification continue) */
   onSavedNew: () => void;
+  /** Ctrl+S hors modification : le champ du nom prend le focus en arrivant */
+  askName?: boolean;
 }
 
 const PREVIEW = 104;
@@ -160,6 +162,7 @@ export default function LibraryDialog({
   onRename,
   onDelete,
   onSavedNew,
+  askName = false,
 }: Props) {
   const { lang, t } = useI18n();
   /** « 3 créations » / « 3 creations » */
@@ -171,6 +174,7 @@ export default function LibraryDialog({
   const [filter, setFilter] = useState<Filter>(ALL);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [name, setName] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   /** Création d'un dossier : champ ouvert en bas de la liste */
   const [newFolder, setNewFolder] = useState<string | null>(null);
@@ -196,6 +200,15 @@ export default function LibraryDialog({
         setName((n) => n || t("Création {n}", { n: 1 }));
       });
   }, []);
+
+  // Ctrl+S hors modification : on arrive directement sur le nom à choisir
+  useEffect(() => {
+    if (!askName || items === null) return;
+    const el = nameRef.current;
+    if (!el) return;
+    el.focus();
+    el.select();
+  }, [askName, items]);
 
   const all = items ?? [];
   const counts = useMemo(() => {
@@ -509,6 +522,7 @@ export default function LibraryDialog({
           <label className="text-xs text-zinc-300">
             {t("Nom")}
             <input
+              ref={nameRef}
               type="text"
               value={name}
               spellCheck={false}
@@ -528,6 +542,11 @@ export default function LibraryDialog({
               ? t("Enregistrer la création actuelle")
               : t("Enregistrer comme nouvelle création")}
           </button>
+          {askName && editingLabel === null && (
+            <p className="mt-4 text-xs font-semibold text-lime-300">
+              {t("Choisissez un nom puis « Enregistrer »")}
+            </p>
+          )}
           <p className="mt-4 text-xs text-zinc-500">
             {editingLabel === null
               ? filter === ALL || filter === null
