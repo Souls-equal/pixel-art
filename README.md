@@ -62,18 +62,40 @@ arme, isoler un contour ou déplacer tous les reflets d'un coup.
 
 La **barre de sélection** apparaît au-dessus de la toile :
 
-- **Copier** (Ctrl+C), **Couper** (Ctrl+X), **Dupliquer** (Ctrl+D, la copie se
-  pose une case plus loin et l'original reste en place), **Suppr.** (Suppr ou
-  Retour arrière) ;
-- **Coller** (Ctrl+V) se fait **devant** (les pixels collés recouvrent le
-  dessin) ou **derrière** (ils ne remplissent que les cases transparentes) :
-  le bouton bascule entre les deux, et la barre reste affichée même sans
-  sélection tant qu'il y a quelque chose dans le presse-papiers.
+- **Copier** (Ctrl+C), **Couper** (Ctrl+X), **Dupliquer** (Ctrl+D, donne une
+  copie flottante une case plus loin, l'original reste en place), **Suppr.**
+  (Suppr ou Retour arrière) ;
+- **Miroir H** (Maj+H), **Miroir V** (Maj+V) et **Pivoter** (Maj+R) retournent
+  ou font pivoter **le contenu de la zone sélectionnée**, sur place : le reste du
+  dessin ne bouge pas, et la sélection se replace sur le résultat. Le relief suit
+  toujours les pixels ;
+- **Coller** (Ctrl+V) se fait **devant** (l'objet recouvre le dessin) ou
+  **derrière** (il ne remplit que les cases transparentes) : le bouton bascule
+  entre les deux, et la barre reste affichée même sans sélection tant qu'il y a
+  quelque chose dans le presse-papiers.
+
+### Coller sans rien écraser : l'objet flottant
+
+Un collage ne modifie **pas** le dessin : il pose un **objet flottant** au-dessus,
+grisé par la barre « Objet collé ». On le déplace librement — glisser dessus avec
+n'importe quel outil, ou flèches du clavier (Maj + flèches : 8 cases) —, on le
+retourne et on le pivote (Maj+H / Maj+V / Maj+R), puis on choisit :
+
+- **Valider** (Entrée) : l'objet rejoint le dessin, en une seule étape
+  d'historique (Ctrl+Z annule le collage) ;
+- **Retirer** (Échap) : l'objet disparaît et le dessin est **exactement** comme
+  avant — rien n'a été écrasé sous l'objet.
+
+Peindre, remplir, tracer, changer de taille ou de dessin valide l'objet au
+passage : le trait ne passe jamais sous un objet flottant. Deux sélections
+peuvent donc vivre ensemble : l'objet flottant d'un côté, le contenu du dessin de
+l'autre (sélection au rectangle et déplacement), chacune déplaçable à son tour —
+de quoi animer une flèche posée sur un arc, image par image, sans perdre le fond.
 
 Le presse-papiers **survit au changement de dessin** : copiez une zone dans une
 création, ouvrez-en une autre (galerie, import, nouvelle taille de zone) et
 collez-la — devant pour l'incruster, derrière pour la glisser sous le dessin
-existant. Un collage ordinaire est une seule étape d'historique (Ctrl+Z).
+existant.
 
 **Remplacer** : cliquez une case — **toutes** les cases de la même couleur
 prennent la couleur du pinceau, en une seule étape d'historique (Annuler). Clic
@@ -99,7 +121,9 @@ retourne **tout** le dessin gauche ↔ droite ou haut ↔ bas, ou le fait pivote
 quart de tour dans un sens ou dans l'autre. La **carte d'épaisseur suit la même
 transformation**, le modèle 3D reste donc aligné sur le pixel art ; une rotation
 échange largeur et hauteur de la zone. Une seule étape d'historique (Ctrl+Z). Le
-bouton **Symétrie** reste à part : il ne concerne que le tracé en cours.
+bouton **Symétrie** reste à part : il ne concerne que le tracé en cours. Pour ne
+retourner qu'une **zone**, utilisez **Miroir H / Miroir V / Pivoter** de la barre
+de sélection. Pour un **objet collé**, ce sont les mêmes boutons qui s'appliquent.
 
 **Contour** : cliquez sur la toile — tout le dessin reçoit un contour de 1 px
 dans la couleur du pinceau. La **molette** règle l'épaisseur (1 → 8 px, une

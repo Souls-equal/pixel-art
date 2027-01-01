@@ -92,15 +92,23 @@ import {
   fragmentCount,
   insideSelection,
   moveSelection,
-  pasteFragment,
   selectionFromColor,
   selectionFromRect,
-  selectionOfFragment,
   shiftSelection,
   type Fragment,
   type PasteMode,
   type Selection,
 } from "./lib/selection";
+import {
+  clampFragment,
+  fragmentSelection,
+  insideFragment,
+  mergeFragment,
+  moveFragment,
+  transformFragment,
+  transformSelectionContent,
+  type FloatingObject,
+} from "./lib/floating";
 import { cn } from "./utils/cn";
 
 const FIRST_DRAWING: Snapshot = {
@@ -205,6 +213,18 @@ type Stroke =
       before: Snapshot;
       beforeThickness: Thickness;
     }
+  /** Objet collé : glisser dessus le déplace, quel que soit l'outil */
+  | {
+      kind: "float";
+      x: number;
+      y: number;
+      startX: number;
+      startY: number;
+      dx: number;
+      dy: number;
+      fragment: Fragment;
+      mode: PasteMode;
+    }
   | { kind: "pick"; layer: Layer }
   | {
       kind: "free";
@@ -295,6 +315,16 @@ export default function App() {
   const [selection, setSelection] = useState<Selection | null>(null);
   /** Morceau copié, réutilisable d'un dessin à l'autre pendant la session */
   const [clip, setClip] = useState<{ fragment: Fragment; mode: PasteMode } | null>(null);
+  /**
+   * Objet collé en cours de placement : il flotte au-dessus du dessin sans le
+   * modifier, donc un collage n'écrase jamais ce qu'il y a derrière.
+   */
+  const [float, setFloatState] = useState<FloatingObject | null>(null);
+  const floatRef = useRef<FloatingObject | null>(null);
+  const setFloat = useCallback((next: FloatingObject | null) => {
+    floatRef.current = next;
+    setFloatState(next);
+  }, []);
   /** Curseur du pinceau quand la souris est sur le fond du workspace */
   const [padCell, setPadCell] = useState<{ x: number; y: number } | null>(null);
   /** Identifiant du pointeur qui a commencé son geste sur le fond du workspace */
@@ -413,6 +443,89 @@ export default function App() {
 
   const scene = (): Scene => ({ doc: docRef.current, thickness: thicknessRef.current });
 
+  /**
+   * Ce qui est **affiché** : le dessin, plus l'objet collé s'il y en a un.
+   * Le dessin lui-même n'est pas modifié tant que l'objet flotte.
+   */
+  const view = useMemo(() => {
+    if (!float) return { doc, thickness };
+    const merged = mergeFragment(doc, thickness, float.fragment, float.mode);
+    return { doc: merged.doc, thickness: merged.thickness };
+  }, [doc, thickness, float]);
+
+  /** Valide l'objet collé : il rejoint le dessin (une étape d'historique) */
+  const acceptFloat = (quiet = false) => {
+    const current = floatRef.current;
+    if (!current) return false;
+    const before = scene();
+    const merged = mergeFragment(before.doc, before.thickness, current.fragment, current.mode);
+    setFloat(null);
+    if (!merged.changed) {
+      setSelection(null);
+      if (!quiet) notify(t("L'objet collé ne change rien : il est retiré"));
+      return false;
+    }
+    record(before);
+    show(merged.doc);
+    showThickness(merged.thickness);
+    setSelection(fragmentSelection(current.fragment));
+    if (!quiet) notify(t("Objet collé validé — Ctrl+Z pour annuler le collage"));
+    return true;
+  };
+
+  /** Abandonne l'objet collé : le dessin n'a jamais été touché */
+  const cancelFloat = (quiet = false) => {
+    if (!floatRef.current) return false;
+    setFloat(null);
+    setSelection(null);
+    if (!quiet) notify(t("Objet collé retiré — le dessin n'a pas changé"));
+    return true;
+  };
+
+  /** Déplace l'objet collé d'un cran (flèches du clavier, glisser) */
+  const shiftFloat = (dx: number, dy: number) => {
+    const current = floatRef.current;
+    if (!current || (dx === 0 && dy === 0)) return;
+    const { width, height } = docRef.current;
+    const moved = clampFragment(moveFragment(current.fragment, dx, dy), width, height);
+    setFloat({ ...current, fragment: moved });
+    setSelection(fragmentSelection(moved));
+  };
+
+  /** Miroir ou quart de tour de l'objet collé, sur place */
+  const transformFloat = (op: TransformOp) => {
+    const current = floatRef.current;
+    if (!current) return;
+    const { width, height } = docRef.current;
+    const turned = clampFragment(transformFragment(current.fragment, op), width, height);
+    setFloat({ ...current, fragment: turned });
+    setSelection(fragmentSelection(turned));
+    notify(t(TRANSFORM_LABELS[op]));
+  };
+
+  /** Miroir / rotation : l'objet collé d'abord, sinon le contenu de la sélection */
+  const transformSelectionNow = (op: TransformOp) => {
+    if (floatRef.current) {
+      transformFloat(op);
+      return;
+    }
+    if (!selection) {
+      notify(t("Sélectionnez une zone à transformer"), true);
+      return;
+    }
+    const before = scene();
+    const result = transformSelectionContent(before.doc, before.thickness, selection, op);
+    if (!result) {
+      notify(t("La sélection est vide : rien à transformer"), true);
+      return;
+    }
+    record(before);
+    show(result.doc);
+    showThickness(result.thickness);
+    setSelection(result.selection);
+    notify(t(TRANSFORM_LABELS[op]) + t(" — sélection"));
+  };
+
   const record = (before: Scene) =>
     setHistory((h) => ({ past: trimHistory([...h.past, before]), future: [] }));
 
@@ -430,8 +543,14 @@ export default function App() {
   };
 
   const undo = () => {
+    if (strokeRef.current) return;
+    // Un objet collé n'est pas encore dans l'historique : on l'abandonne d'abord
+    if (floatRef.current) {
+      cancelFloat();
+      return;
+    }
     const last = history.past[history.past.length - 1];
-    if (!last || strokeRef.current) return;
+    if (!last) return;
     setSelection(null);
     setHistory({ past: history.past.slice(0, -1), future: [...history.future, scene()] });
     show(last.doc);
@@ -523,54 +642,48 @@ export default function App() {
     notify(t("Sélection effacée"));
   };
 
-  /** Colle le presse-papiers : à sa position d'origine, ramenée dans la toile */
+  /**
+   * Colle le presse-papiers en **objet flottant** : à sa position d'origine,
+   * ramenée dans la toile. Rien n'est écrit dans le dessin avant validation,
+   * le collage n'écrase donc jamais ce qu'il y a derrière.
+   */
   const pasteClip = (mode: PasteMode = clip?.mode ?? "front") => {
     if (!clip) return;
-    const before = scene();
-    const { width, height } = before.doc;
+    // Un objet déjà en cours de placement rejoint le dessin avant le suivant
+    if (floatRef.current) acceptFloat(true);
+    const { width, height } = docRef.current;
     const x = clamp(clip.fragment.x, 0, Math.max(0, width - clip.fragment.w));
     const y = clamp(clip.fragment.y, 0, Math.max(0, height - clip.fragment.h));
-    const next = pasteFragment(before.doc, before.thickness, clip.fragment, x, y, mode);
-    if (next.doc === before.doc) {
-      notify(t("Rien à coller : la zone visée est déjà remplie"), true);
-      return;
-    }
-    record(before);
-    show(next.doc);
-    showThickness(next.thickness);
-    setSelection(selectionOfFragment(clip.fragment, x, y));
+    const fragment: Fragment = { ...clip.fragment, x, y };
+    setFloat({ fragment, mode });
+    setSelection(fragmentSelection(fragment));
     setClip((prev) => (prev ? { ...prev, mode } : prev));
     notify(
-      mode === "back"
-        ? t("Collé derrière ({n} cases)", { n: fragmentCount(clip.fragment) })
-        : t("Collé devant ({n} cases)", { n: fragmentCount(clip.fragment) })
+      t("Collé {where} ({n} cases) — déplacez l'objet, puis validez (Entrée)", {
+        where: mode === "back" ? t("derrière") : t("devant"),
+        n: fragmentCount(fragment),
+      })
     );
   };
 
-  /** Duplique la sélection : une copie décalée d'une case devient la sélection */
+  /** Duplique la sélection : la copie flotte une case plus loin, l'original reste */
   const duplicateSelection = () => {
     if (!selection) return;
+    if (floatRef.current) acceptFloat(true);
     const before = scene();
     const fragment = copySelection(before.doc, before.thickness, selection);
     if (fragmentCount(fragment) === 0) return;
-    // La copie se pose une case plus loin : l'original reste en place
-    const x = clamp(selection.x + 1, 0, before.doc.width - 1);
-    const y = clamp(selection.y + 1, 0, before.doc.height - 1);
-    const pasted = pasteFragment(before.doc, before.thickness, fragment, x, y, "front");
-    if (pasted.doc === before.doc) return;
-    record(before);
-    show(pasted.doc);
-    showThickness(pasted.thickness);
-    setSelection(selectionOfFragment(fragment, x, y));
-    notify(t("Sélection dupliquée"));
+    const x = clamp(selection.x + 1, 0, Math.max(0, before.doc.width - fragment.w));
+    const y = clamp(selection.y + 1, 0, Math.max(0, before.doc.height - fragment.h));
+    const copy: Fragment = { ...fragment, x, y };
+    setFloat({ fragment: copy, mode: "front" });
+    setSelection(fragmentSelection(copy));
+    notify(t("Copie créée — déplacez-la, puis validez (Entrée)"));
   };
 
   const handleDown = (x: number, y: number, e: React.PointerEvent) => {
     if (strokeRef.current) return;
-    const current = docRef.current;
-    const layer: Layer = mode === "3d" ? "thickness" : "color";
-
-    // Clic du milieu : on déplace la vue, quel que soit l'outil choisi
+    // Clic du milieu : on déplace la vue, même sur un objet collé
     if (e.button === 1) {
       const s = scrollRef.current!;
       strokeRef.current = {
@@ -582,6 +695,28 @@ export default function App() {
       };
       return;
     }
+    // Objet collé : un glisser dessus le déplace, quel que soit l'outil choisi
+    const floating = floatRef.current;
+    if (floating && insideFragment(floating.fragment, x, y)) {
+      strokeRef.current = {
+        kind: "float",
+        x,
+        y,
+        startX: x,
+        startY: y,
+        dx: 0,
+        dy: 0,
+        fragment: floating.fragment,
+        mode: floating.mode,
+      };
+      return;
+    }
+    // Peindre (ou remplir, tracer…) écrit dans le dessin : l'objet collé est
+    // validé avant, sinon le trait passerait dessous.
+    if (floatRef.current && tool !== "pan" && tool !== "wand") acceptFloat(true);
+    const current = docRef.current;
+    const layer: Layer = mode === "3d" ? "thickness" : "color";
+
     // Outil « Par couleur » : un clic sélectionne toutes les cases de cette couleur
     if (tool === "wand") {
       selectByColorAt(x, y);
@@ -741,6 +876,18 @@ export default function App() {
       );
       return;
     }
+    if (s.kind === "float") {
+      const dx = x - s.startX;
+      const dy = y - s.startY;
+      if (dx === s.dx && dy === s.dy) return;
+      s.dx = dx;
+      s.dy = dy;
+      const { width, height } = docRef.current;
+      const moved = clampFragment(moveFragment(s.fragment, dx, dy), width, height);
+      setFloat({ fragment: moved, mode: s.mode });
+      setSelection(fragmentSelection(moved));
+      return;
+    }
     if (s.kind === "move") {
       const dx = x - s.startX;
       const dy = y - s.startY;
@@ -797,6 +944,21 @@ export default function App() {
     // Sélection en cours de tracé : elle reste affichée (ou disparaît si vide)
     if (s.kind === "marquee") return;
     if (s.kind === "colorSelect") return;
+    if (s.kind === "float") {
+      if (cancelled) {
+        setFloat({ fragment: s.fragment, mode: s.mode });
+        setSelection(fragmentSelection(s.fragment));
+        return;
+      }
+      if (s.dx === 0 && s.dy === 0) return;
+      notify(
+        t("Objet collé déplacé ({dx}, {dy}) px — Entrée pour valider", {
+          dx: `${s.dx > 0 ? "+" : ""}${s.dx}`,
+          dy: `${s.dy > 0 ? "+" : ""}${s.dy}`,
+        })
+      );
+      return;
+    }
     if (s.kind === "move") {
       if (cancelled) {
         show(s.before);
@@ -829,8 +991,19 @@ export default function App() {
 
   /** Flèches du clavier : décale le contenu de la sélection d'une case (une étape d'historique) */
   const nudgeSelection = (dx: number, dy: number) => {
+    if (strokeRef.current) return;
     const sel = selection;
-    if (!sel || strokeRef.current) return;
+    // Les flèches déplacent l'objet collé, sauf si une autre zone est sélectionnée
+    const floating = floatRef.current;
+    if (floating) {
+      const f = floating.fragment;
+      const onFloat = !sel || (sel.x === f.x && sel.y === f.y && sel.w === f.w && sel.h === f.h);
+      if (onFloat) {
+        shiftFloat(dx, dy);
+        return;
+      }
+    }
+    if (!sel) return;
     const before = scene();
     const moved = moveSelection(before.doc, before.thickness, sel, dx, dy);
     record(before);
@@ -907,6 +1080,7 @@ export default function App() {
   /* ---------------- Actions ---------------- */
 
   const resizeZone = (width: number, height: number, resizeMode: ResizeMode) => {
+    if (floatRef.current) acceptFloat(true);
     const current = docRef.current;
     if (current.width === width && current.height === height) return;
     setSelection(null);
@@ -925,6 +1099,7 @@ export default function App() {
   };
 
   const clearCanvas = () => {
+    if (floatRef.current) acceptFloat(true);
     setSelection(null);
     const { width, height, pixels } = docRef.current;
     if (pixels.every((p) => p === 0) && !thicknessRef.current.some((t) => t > 0)) return;
@@ -933,6 +1108,7 @@ export default function App() {
   };
 
   const loadTemplate = (t: ArtTemplate) => {
+    if (floatRef.current) acceptFloat(true);
     const { width, height } = docRef.current;
     commit({ width, height, pixels: templateToPixels(t, width, height) });
   };
@@ -981,6 +1157,7 @@ export default function App() {
   };
 
   const applyImport = (next: Snapshot) => {
+    if (floatRef.current) acceptFloat(true);
     setSelection(null);
     commitScene(next, emptyThickness(next.width, next.height));
     setImportSource(null);
@@ -990,6 +1167,7 @@ export default function App() {
   /* ---------------- Modèle 3D ---------------- */
 
   const extrudeAll = () => {
+    if (floatRef.current) acceptFloat(true);
     const { pixels } = docRef.current;
     const map = thicknessRef.current.slice();
     let changed = false;
@@ -1008,6 +1186,7 @@ export default function App() {
   /** « Rajouter x partout » : décale tout le relief, en plus ou en moins */
   const shiftThickness = () => {
     if (thicknessShift === 0) return;
+    if (floatRef.current) acceptFloat(true);
     const doc = docRef.current;
     const { thickness: next, changed, clamped } = offsetThickness(
       thicknessRef.current,
@@ -1041,6 +1220,7 @@ export default function App() {
 
   /** Miroir ou quart de tour sur tout le dessin — relief compris */
   const transformAll = (op: TransformOp) => {
+    if (floatRef.current) acceptFloat(true);
     setSelection(null);
     const doc = docRef.current;
     const next = transformScene(doc, thicknessRef.current, op);
@@ -1055,6 +1235,7 @@ export default function App() {
 
   const flattenAll = () => {
     if (thicknessRef.current.every((t) => t === MIN_THICKNESS)) return;
+    if (floatRef.current) acceptFloat(true);
     record(scene());
     showThickness(defaultThickness(docRef.current.width, docRef.current.height));
     notify(t("Modèle remis à l'épaisseur minimale ({n} px)", { n: MIN_THICKNESS }));
@@ -1062,6 +1243,8 @@ export default function App() {
 
   /** Charge une création dans l'éditeur : pixel art + épaisseurs, avec retour possible */
   const loadArtwork = (art: Artwork) => {
+    // L'objet collé rejoint le dessin avant de le quitter
+    if (floatRef.current) acceptFloat(true);
     setSelection(null);
     // Une modification en cours est enregistrée avant de changer de dessin
     commitEditing();
@@ -1089,7 +1272,7 @@ export default function App() {
   const commitEditing = () => {
     const base = editingRef.current;
     if (!base) return;
-    const art = artworkFrom({ ...docRef.current }, thicknessRef.current, base.name, base);
+    const art = artworkFrom({ ...view.doc }, view.thickness, base.name, base);
     editingRef.current = art;
     void saveArtwork(art);
   };
@@ -1126,6 +1309,7 @@ export default function App() {
 
   /** Volume déduit de la forme et des couleurs : bombé, contour mince, accents saillants */
   const applyRelief = () => {
+    if (floatRef.current) acceptFloat(true);
     if (!docRef.current.pixels.some((p) => p !== 0)) {
       notify(t("Le dessin est vide : rien à bomber"), true);
       return;
@@ -1148,6 +1332,7 @@ export default function App() {
 
   /** Colle le relief copié, centré sur le dessin ; le surplus est rogné */
   const pasteRelief = () => {
+    if (floatRef.current) acceptFloat(true);
     if (!reliefClip) {
       notify(t("Aucun relief copié pour l'instant"), true);
       return;
@@ -1198,9 +1383,10 @@ export default function App() {
 
   useEffect(() => {
     if (!ready) return;
-    const t = window.setTimeout(() => saveDrawing({ ...doc, thickness }), 400);
+    // Le brouillon garde aussi l'objet collé (le dessin n'est pas modifié, lui)
+    const t = window.setTimeout(() => saveDrawing({ ...view.doc, thickness: view.thickness }), 400);
     return () => window.clearTimeout(t);
-  }, [doc, thickness, ready]);
+  }, [view, ready]);
 
   // Création en cours de modification : on réenregistre dedans après chaque geste
   useEffect(() => {
@@ -1279,6 +1465,34 @@ export default function App() {
         return;
       }
       if (e.altKey) return;
+      // Objet collé : Entrée le valide, Échap l'abandonne, Suppr le retire
+      if (floatRef.current) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          acceptFloat();
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          cancelFloat();
+          return;
+        }
+        if (e.key === "Delete" || e.key === "Backspace") {
+          e.preventDefault();
+          cancelFloat();
+          return;
+        }
+      }
+      // Miroir et quart de tour : Maj + H / V / R (objet collé ou sélection)
+      if (e.shiftKey && mode === "2d" && (key === "h" || key === "v" || key === "r")) {
+        if (floatRef.current || selection) {
+          e.preventDefault();
+          transformSelectionNow(
+            key === "h" ? "flip-h" : key === "v" ? "flip-v" : "rotate-cw"
+          );
+          return;
+        }
+      }
       if (e.key === "Escape" && selection) {
         e.preventDefault();
         setSelection(null);
@@ -1362,10 +1576,13 @@ export default function App() {
 
   /* ---------------- Aperçu du modèle 3D ---------------- */
 
-  const deferredThickness = useDeferredValue(thickness);
+  const deferredView = useDeferredValue(view);
   const mesh = useMemo(
-    () => (mode === "3d" ? buildModel(doc, deferredThickness, { cull: cullFaces }) : null),
-    [mode, doc, deferredThickness, cullFaces]
+    () =>
+      mode === "3d"
+        ? buildModel(deferredView.doc, deferredView.thickness, { cull: cullFaces })
+        : null,
+    [mode, deferredView, cullFaces]
   );
   const modelStats = mesh?.stats ?? { boxes: 0, triangles: 0, truncated: false, maxThickness: 0 };
 
@@ -1555,14 +1772,14 @@ export default function App() {
               >
                 <PixelCanvas
                   ref={canvasRef}
-                  doc={doc}
+                  doc={view.doc}
                   visible={ready}
                   zoom={zoom}
                   viewport={viewport}
                   showGrid={showGrid}
                   brush={tool === "fill" || tool === "picker" ? 1 : brush}
                   showBrush={tool !== "pan" && tool !== "wand"}
-                  thickness={mode === "3d" ? thickness : null}
+                  thickness={mode === "3d" ? view.thickness : null}
                   reference={referenceImage}
                   referenceAlpha={referenceOpacity / 100}
                   highlight={replacePreview?.mask ?? null}
@@ -1580,14 +1797,22 @@ export default function App() {
               <SelectionBar
                 selection={selection}
                 clip={clip}
+                float={float}
                 onCopy={copySelectionToClip}
                 onCut={cutSelection}
                 onDuplicate={duplicateSelection}
                 onDelete={deleteSelection}
                 onPaste={() => pasteClip()}
-                onPasteMode={(next) => setClip((prev) => (prev ? { ...prev, mode: next } : prev))}
+                onPasteMode={(next) => {
+                  setClip((prev) => (prev ? { ...prev, mode: next } : prev));
+                  if (floatRef.current) setFloat({ ...floatRef.current, mode: next });
+                }}
+                onTransform={transformSelectionNow}
+                onAcceptFloat={() => acceptFloat()}
+                onCancelFloat={() => cancelFloat()}
                 onClear={() => {
-                  if (selection) setSelection(null);
+                  if (floatRef.current) cancelFloat();
+                  else if (selection) setSelection(null);
                   else setClip(null);
                 }}
               />
@@ -1730,8 +1955,8 @@ export default function App() {
 
       {libraryOpen && (
         <LibraryDialog
-          current={doc}
-          currentThickness={thickness}
+          current={view.doc}
+          currentThickness={view.thickness}
           notify={notify}
           editingId={editingLabel === null ? null : (editingRef.current?.id ?? null)}
           editingLabel={editingLabel}
