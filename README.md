@@ -97,6 +97,28 @@ création, ouvrez-en une autre (galerie, import, nouvelle taille de zone) et
 collez-la — devant pour l'incruster, derrière pour la glisser sous le dessin
 existant.
 
+### Variantes de matériau
+
+Le panneau **Variantes de matériau** (modes 2D et 3D) décline une zone dans les
+six matériaux du pack : **Bois**, **Pierre**, **Fer**, **Or**, **Diamant** et
+**Pierre de lune** (blanc / rose). Chaque matériau est un dégradé de cinq tons,
+de l'ombre la plus profonde à la lumière.
+
+1. Sélectionnez une zone (rectangle ou « Par couleur ») — le panneau s'active ;
+2. cliquez un matériau : une **copie** de la sélection apparaît à côté de
+   l'original, posée à droite (ou en dessous s'il n'y a pas la place) ;
+3. déplacez-la, retournez-la, puis **validez** (Entrée) — c'est l'objet flottant
+   habituel.
+
+Les couleurs sont réécrites **par niveau d'ombre** : le ton le plus sombre de la
+sélection prend l'ombre du matériau, le plus clair prend sa lumière, et les tons
+intermédiaires se répartissent entre les deux. Un dégradé de bois devient donc un
+dégradé de fer ou d'or avec les mêmes volumes, sans intervention à la main ; une
+zone d'une seule couleur prend le ton médian du matériau. Les cases transparentes
+le restent, le **relief est conservé** (le modèle 3D de la copie est identique).
+L'original n'est jamais modifié : on garde les deux versions côte à côte, de quoi
+préparer une planche « même arme, six matériaux » pour un pack de textures.
+
 **Remplacer** : cliquez une case — **toutes** les cases de la même couleur
 prennent la couleur du pinceau, en une seule étape d'historique (Annuler). Clic
 droit : elles deviennent transparentes, de quoi retirer une couleur du dessin
