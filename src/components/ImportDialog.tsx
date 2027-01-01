@@ -35,6 +35,7 @@ import {
 } from "../lib/importImage";
 import CropSelector from "./CropSelector";
 import { centerCrop, cropAspect, sizeForAspect, snapCrop, squareCrop } from "../lib/crop";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
 import { ColorWell, Section, Segmented, Slider, Toggle, buttonClass, inputClass } from "./ui";
 
@@ -145,6 +146,7 @@ export default function ImportDialog({
   onCancel,
   onApply,
 }: ImportDialogProps) {
+  const { t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -392,10 +394,10 @@ export default function ImportDialog({
   const zoneOptions = (["keep", "ratio", "native", "custom"] as const).map((mode) => {
     const z = zoneFor({ ...settings, zone: mode }, source, current);
     const label = {
-      keep: "Garder ma zone",
-      ratio: crop ? "Proportions de la sélection" : "Proportions de l'image",
-      native: "Taille réelle (1 px source = 1 px)",
-      custom: "Personnalisée",
+      keep: t("Garder ma zone"),
+      ratio: crop ? t("Proportions de la sélection") : t("Proportions de l'image"),
+      native: t("Taille réelle (1 px source = 1 px)"),
+      custom: t("Personnalisée"),
     }[mode];
     return { mode, label, size: `${z.width} × ${z.height}` };
   });
@@ -414,9 +416,7 @@ export default function ImportDialog({
       <div className="flex h-full flex-col">
         <div className="flex items-center gap-3 border-b border-zinc-800 px-5 py-3">
           <div className="min-w-0">
-            <h2 id="import-title" className="font-semibold">
-              Personnaliser l'image
-            </h2>
+            <h2 id="import-title" className="font-semibold">{t("Personnaliser l'image")}</h2>
             <p className="truncate text-xs text-zinc-400">
               {source.name}, {source.width} × {source.height} px
             </p>
@@ -424,7 +424,7 @@ export default function ImportDialog({
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Fermer"
+            aria-label={t("Fermer")}
             className="ml-auto rounded-lg p-2 text-zinc-300 hover:bg-zinc-800"
           >
             <X className="h-5 w-5" />
@@ -442,9 +442,9 @@ export default function ImportDialog({
             {crop && (
               <div className="flex min-h-0 flex-1 flex-col border-b border-zinc-800">
                 <div className="flex items-baseline justify-between gap-3 px-4 pt-2 text-xs">
-                  <span className="font-semibold text-zinc-300">Image source</span>
+                  <span className="font-semibold text-zinc-300">{t("Image source")}</span>
                   <span className="truncate tabular-nums text-zinc-400">
-                    {cropInfo!.width} × {cropInfo!.height} px sélectionnés
+                    {t("{w} × {h} px selected", { w: cropInfo!.width, h: cropInfo!.height })}
                   </span>
                 </div>
                 <div className="flex min-h-0 flex-1 p-2 pt-1.5">
@@ -464,7 +464,7 @@ export default function ImportDialog({
             )}
             {crop && (
               <div className="flex items-baseline justify-between gap-3 px-4 pt-2 text-xs">
-                <span className="font-semibold text-zinc-300">Aperçu du rendu</span>
+                <span className="font-semibold text-zinc-300">{t("Aperçu du rendu")}</span>
                 <span className="truncate tabular-nums text-zinc-400">
                   {width} × {height} px
                 </span>
@@ -501,7 +501,7 @@ export default function ImportDialog({
                 ref={canvasRef}
                 width={width}
                 height={height}
-                aria-label="Aperçu du résultat"
+                aria-label={t("Aperçu du résultat")}
                 className={cn(
                   "shrink-0 shadow-[0_0_0_1px_rgba(255,255,255,0.25)]",
                   scale >= 1 && "pixelated"
@@ -516,70 +516,63 @@ export default function ImportDialog({
             </div>
             <p className="border-t border-zinc-800 px-5 py-2 text-xs text-zinc-400">
               {picking
-                ? "Cliquez sur la couleur à rendre transparente."
+                ? t("Cliquez sur la couleur à rendre transparente.")
                 : crop
-                  ? "Glissez dans l'image source pour tracer la partie à importer."
-                  : "Glissez pour déplacer l'image, molette pour zoomer."}
+                  ? t("Glissez dans l'image source pour tracer la partie à importer.")
+                  : t("Glissez pour déplacer l'image, molette pour zoomer.")}
             </p>
           </div>
 
           {/* Réglages */}
           <div className="min-h-0 flex-1 overflow-y-auto border-zinc-800 max-md:border-t md:w-[340px] md:flex-none md:border-l">
-            <Section title="Partie de l'image">
+            <Section title={t("Partie de l'image")}>
               <Segmented
-                label="Partie de l'image à importer"
+                label={t("Partie de l'image à importer")}
                 value={crop ? "crop" : "all"}
                 onChange={(v) => setCropMode(v === "crop")}
                 options={[
-                  { value: "all", label: "Toute l'image" },
-                  { value: "crop", label: "Sélectionner" },
+                  { value: "all", label: t("Toute l'image") },
+                  { value: "crop", label: t("Sélectionner") },
                 ]}
               />
               {crop ? (
                 <>
                   <p className="mt-3 text-xs text-zinc-400">
-                    Sélection de{" "}
+                    {t("Sélection de", undefined) + " "}
                     <span className="tabular-nums text-zinc-200">
                       {cropInfo!.width} × {cropInfo!.height} px
                     </span>{" "}
-                    ({Math.round(crop.w * 100)} % × {Math.round(crop.h * 100)} % de l'image)
+                    {t("({pw} % × {ph} % de l'image)", {
+                      pw: Math.round(crop.w * 100),
+                      ph: Math.round(crop.h * 100),
+                    })}
                   </p>
                   <div className="mt-3 grid grid-cols-3 gap-1.5">
                     <button
                       type="button"
                       onClick={() => setCrop(FULL_CROP)}
                       className={cn(buttonClass, "px-2 text-xs")}
-                    >
-                      Tout
-                    </button>
+                    >{t("Tout")}</button>
                     <button
                       type="button"
                       onClick={makeSquare}
                       className={cn(buttonClass, "px-2 text-xs")}
-                    >
-                      Carré
-                    </button>
+                    >{t("Carré")}</button>
                     <button
                       type="button"
                       onClick={recenter}
                       className={cn(buttonClass, "px-2 text-xs")}
-                    >
-                      Centrer
-                    </button>
+                    >{t("Centrer")}</button>
                   </div>
-                  <p className="mt-2 text-xs text-zinc-500">
-                    Flèches : déplacer, Maj + flèches : redimensionner.
-                  </p>
+                  <p className="mt-2 text-xs text-zinc-500">{t("Flèches : déplacer, Maj + flèches : redimensionner.")}</p>
                 </>
               ) : (
-                <p className="mt-3 text-xs text-zinc-500">
-                  Importez l'image entière, ou choisissez la partie à garder.
-                </p>
+                <p className="mt-3 text-xs text-zinc-500">{t("Importez l'image entière, ou choisissez la partie à garder.")}</p>
               )}
             </Section>
 
-            <Section title="Taille du rendu">
-              <div role="radiogroup" aria-label="Taille du rendu" className="space-y-1">
+            <Section title={t("Taille du rendu")}>
+              <div role="radiogroup" aria-label={t("Taille du rendu")} className="space-y-1">
                 {zoneOptions.map((o) => (
                   <button
                     key={o.mode}
@@ -603,14 +596,14 @@ export default function ImportDialog({
               {settings.zone === "custom" && (
                 <div className="mt-4 space-y-3">
                   <Toggle
-                    label="Réduction entière (pixels nets)"
+                    label={t("Réduction entière (pixels nets)")}
                     checked={settings.integer.on}
                     onChange={setIntegerOn}
                   />
                   {settings.integer.on ? (
                     <>
                       <Slider
-                        label="Facteur de réduction"
+                        label={t("Facteur de réduction")}
                         display={`× ${settings.integer.factor}`}
                         min={1}
                         max={16}
@@ -618,19 +611,16 @@ export default function ImportDialog({
                         onChange={setFactor}
                       />
                       <p className="text-xs text-zinc-400">
-                        1 pixel du résultat ={" "}
+                        {t("1 pixel du résultat =", undefined) + " "}
                         <span className="tabular-nums text-zinc-200">
                           {settings.integer.factor} × {settings.integer.factor}
                         </span>{" "}
-                        pixels de l'image →{" "}
+                        {t("pixels de l'image →", undefined) + " "}
                         <span className="tabular-nums text-zinc-200">
                           {width} × {height} px
                         </span>
                       </p>
-                      <p className="text-xs text-zinc-500">
-                        La sélection s'aligne sur la grille du facteur : chaque pixel vient d'un
-                        carré plein, sans dégradé.
-                      </p>
+                      <p className="text-xs text-zinc-500">{t("La sélection s'aligne sur la grille du facteur : chaque pixel vient d'un carré plein, sans dégradé.")}</p>
                     </>
                   ) : (
                     <>
@@ -642,35 +632,30 @@ export default function ImportDialog({
                           "flex w-full items-center justify-center gap-2 text-xs"
                         )}
                       >
-                        <ScanSearch className="h-4 w-4" />
-                        Deviner la taille native
-                      </button>
+                        <ScanSearch className="h-4 w-4" />{t("Deviner la taille native")}</button>
                       {guess === "none" && (
-                        <p className="text-xs leading-relaxed text-zinc-400">
-                          Aucune grille régulière reconnue : cette sélection ne ressemble pas à du
-                          pixel art agrandi. Réglez la taille à la main (netteté « Bloc »).
-                        </p>
+                        <p className="text-xs leading-relaxed text-zinc-400">{t("Aucune grille régulière reconnue : cette sélection ne ressemble pas à du pixel art agrandi. Réglez la taille à la main (netteté « Bloc »).")}</p>
                       )}
                       {guess && guess !== "none" && (
                         <p className="text-xs leading-relaxed text-zinc-400">
-                          Grille détectée : 1 pixel d'origine ≈{" "}
-                          <span className="tabular-nums text-zinc-200">{guess.scale} px</span> de
-                          l'image →{" "}
+                          {t("Grille détectée : 1 pixel d'origine ≈", undefined) + " "}
+                          <span className="tabular-nums text-zinc-200">{guess.scale} px</span>{" "}
+                          {t("de l'image →", undefined) + " "}
                           <span className="tabular-nums text-zinc-200">
                             {guess.width} × {guess.height} px
                           </span>
-                          . Netteté « Bloc » appliquée : chaque pixel vient d'un carré plein.
+                          {t(". Netteté « Bloc » appliquée : chaque pixel vient d'un carré plein.")}
                         </p>
                       )}
                       <Toggle
-                        label="Conserver les proportions"
+                        label={t("Conserver les proportions")}
                         checked={custom.lock}
                         onChange={setLock}
                       />
                       {custom.lock ? (
                         <>
                           <Slider
-                            label="Résolution"
+                            label={t("Résolution")}
                             display={`${Math.max(width, height)} px`}
                             min={4}
                             max={Math.max(256, Math.min(MAX_SIZE, custom.longest))}
@@ -688,7 +673,7 @@ export default function ImportDialog({
                         <div className="flex items-end gap-2">
                           {(["width", "height"] as const).map((key) => (
                             <label key={key} className="flex-1 text-xs text-zinc-300">
-                              {key === "width" ? "Largeur" : "Hauteur"}
+                              {t(key === "width" ? "Largeur" : "Hauteur")}
                               <input
                                 type="number"
                                 min={1}
@@ -705,7 +690,7 @@ export default function ImportDialog({
                         </div>
                       )}
                       <div>
-                        <p className="mb-1.5 text-xs text-zinc-300">Résolutions rapides</p>
+                        <p className="mb-1.5 text-xs text-zinc-300">{t("Résolutions rapides")}</p>
                         <div className="grid grid-cols-4 gap-1.5">
                           {SIZE_PRESETS.map((n) => (
                             <button
@@ -730,20 +715,20 @@ export default function ImportDialog({
               )}
             </Section>
 
-            <Section title="Cadrage">
+            <Section title={t("Cadrage")}>
               <Segmented
-                label="Ajustement"
+                label={t("Ajustement")}
                 value={geometry.fit}
                 onChange={(v) => setGeometry({ fit: v, zoom: 1, offsetX: 0, offsetY: 0 })}
                 options={[
-                  { value: "contain", label: "Entière" },
-                  { value: "cover", label: "Remplir" },
-                  { value: "stretch", label: "Étirer" },
+                  { value: "contain", label: t("Entière") },
+                  { value: "cover", label: t("Remplir") },
+                  { value: "stretch", label: t("Étirer") },
                 ]}
               />
               <div className="mt-4">
                 <Slider
-                  label="Zoom"
+                  label={t("Zoom")}
                   display={`${Math.round(geometry.zoom * 100)} %`}
                   min={Math.log2(MIN_ZOOM)}
                   max={Math.log2(MAX_ZOOM)}
@@ -755,22 +740,22 @@ export default function ImportDialog({
               <div className="mt-3 grid grid-cols-4 gap-1.5">
                 {[
                   {
-                    label: "Pivoter d'un quart de tour",
+                    label: t("Pivoter d'un quart de tour"),
                     icon: RotateCw,
                     run: () => setGeometry({ turns: (geometry.turns + 1) % 4 }),
                   },
                   {
-                    label: "Retourner horizontalement",
+                    label: t("Retourner horizontalement"),
                     icon: FlipVertical2,
                     run: () => setGeometry({ flipX: !geometry.flipX }),
                   },
                   {
-                    label: "Retourner verticalement",
+                    label: t("Retourner verticalement"),
                     icon: FlipHorizontal2,
                     run: () => setGeometry({ flipY: !geometry.flipY }),
                   },
                   {
-                    label: "Recentrer",
+                    label: t("Recentrer"),
                     icon: LocateFixed,
                     run: () => setGeometry({ zoom: 1, offsetX: 0, offsetY: 0 }),
                   },
@@ -789,51 +774,51 @@ export default function ImportDialog({
               </div>
             </Section>
 
-            <Section title="Style pixel">
+            <Section title={t("Style pixel")}>
               <Slider
-                label="Taille des pixels"
+                label={t("Taille des pixels")}
                 display={`${geometry.block} px`}
                 min={1}
                 max={Math.max(maxBlock, geometry.block)}
                 value={geometry.block}
                 onChange={(v) => setGeometry({ block: v })}
               />
-              <p className="mb-1.5 mt-4 text-xs text-zinc-300">Netteté de la réduction</p>
+              <p className="mb-1.5 mt-4 text-xs text-zinc-300">{t("Netteté de la réduction")}</p>
               <Segmented<Sampling>
-                label="Netteté de la réduction"
+                label={t("Netteté de la réduction")}
                 value={geometry.sampling}
                 onChange={(v) => setGeometry({ sampling: v })}
                 options={[
-                  { value: "block", label: "Bloc" },
-                  { value: "nearest", label: "Voisin" },
-                  { value: "smooth", label: "Douce" },
+                  { value: "block", label: t("Bloc") },
+                  { value: "nearest", label: t("Voisin") },
+                  { value: "smooth", label: t("Douce") },
                 ]}
               />
               <p className="mt-2 text-xs leading-relaxed text-zinc-500">
                 {geometry.sampling === "block" &&
-                  "Chaque pixel prend la couleur dominante de son carré source : aucun dégradé, même sur un JPEG ou une image mal alignée."}
+                  t("Chaque pixel prend la couleur dominante de son carré source : aucun dégradé, même sur un JPEG ou une image mal alignée.")}
                 {geometry.sampling === "nearest" &&
-                  "Un pixel source par pixel du résultat : net, à condition que l'image soit déjà à la bonne échelle."}
+                  t("Un pixel source par pixel du résultat : net, à condition que l'image soit déjà à la bonne échelle.")}
                 {geometry.sampling === "smooth" &&
-                  "Interpolation douce : adaptée aux photos, mais elle transforme le pixel art en dégradé."}
+                  t("Interpolation douce : adaptée aux photos, mais elle transforme le pixel art en dégradé.")}
               </p>
             </Section>
 
-            <Section title="Couleurs">
+            <Section title={t("Couleurs")}>
               <Segmented
-                label="Couleurs"
+                label={t("Couleurs")}
                 value={colors.mode}
                 onChange={(v) => setColors({ mode: v })}
                 options={[
-                  { value: "all", label: "Toutes" },
-                  { value: "reduce", label: "Limiter" },
-                  { value: "palette", label: "Palette" },
+                  { value: "all", label: t("Toutes") },
+                  { value: "reduce", label: t("Limiter") },
+                  { value: "palette", label: t("Palette") },
                 ]}
               />
               {colors.mode === "reduce" && (
                 <div className="mt-4">
                   <Slider
-                    label="Nombre de couleurs"
+                    label={t("Nombre de couleurs")}
                     display={String(colors.colorCount)}
                     min={2}
                     max={64}
@@ -845,7 +830,7 @@ export default function ImportDialog({
               {colors.mode === "palette" && (
                 <div className="mt-3">
                   <select
-                    aria-label="Palette à appliquer"
+                    aria-label={t("Palette à appliquer")}
                     value={paletteName}
                     onChange={(e) => {
                       setPaletteName(e.target.value);
@@ -869,7 +854,7 @@ export default function ImportDialog({
               {colors.mode !== "all" && (
                 <div className="mt-4">
                   <Toggle
-                    label="Tramage des dégradés"
+                    label={t("Tramage des dégradés")}
                     checked={colors.dither}
                     onChange={(v) => setColors({ dither: v })}
                   />
@@ -878,9 +863,9 @@ export default function ImportDialog({
               <div className="mt-4 space-y-3">
                 {(
                   [
-                    ["brightness", "Luminosité"],
-                    ["contrast", "Contraste"],
-                    ["saturation", "Saturation"],
+                    ["brightness", t("Luminosité")],
+                    ["contrast", t("Contraste")],
+                    ["saturation", t("Saturation")],
                   ] as const
                 ).map(([key, label]) => (
                   <Slider
@@ -898,16 +883,14 @@ export default function ImportDialog({
                     type="button"
                     onClick={() => setColors(NEUTRAL)}
                     className="text-xs font-semibold text-lime-400 hover:text-lime-300"
-                  >
-                    Remettre ces trois réglages à zéro
-                  </button>
+                  >{t("Remettre ces trois réglages à zéro")}</button>
                 )}
               </div>
             </Section>
 
-            <Section title="Transparence">
+            <Section title={t("Transparence")}>
               <Toggle
-                label="Rendre une couleur transparente"
+                label={t("Rendre une couleur transparente")}
                 checked={colors.removeColor !== null}
                 onChange={(v) => {
                   setColors({ removeColor: v ? cornerColor() : null });
@@ -918,7 +901,7 @@ export default function ImportDialog({
                 <div className="mt-3 space-y-3">
                   <div className="flex items-center gap-2">
                     <ColorWell
-                      label="Couleur à rendre transparente"
+                      label={t("Couleur à rendre transparente")}
                       value={colors.removeColor}
                       onChange={(c) => setColors({ removeColor: c })}
                     />
@@ -932,12 +915,10 @@ export default function ImportDialog({
                         picking && "bg-lime-400 text-zinc-950 hover:bg-lime-300"
                       )}
                     >
-                      <Pipette className="h-4 w-4" />
-                      Choisir dans l'image
-                    </button>
+                      <Pipette className="h-4 w-4" />{t("Choisir dans l'image")}</button>
                   </div>
                   <Slider
-                    label="Tolérance"
+                    label={t("Tolérance")}
                     display={`${colors.tolerance} %`}
                     min={0}
                     max={60}
@@ -949,14 +930,14 @@ export default function ImportDialog({
             </Section>
 
             {hasDrawing && (
-              <Section title="Dessin actuel">
+              <Section title={t("Dessin actuel")}>
                 <Segmented
-                  label="Dessin actuel"
+                  label={t("Dessin actuel")}
                   value={placement}
                   onChange={(v) => setSettings((s) => ({ ...s, placement: v }))}
                   options={[
-                    { value: "replace", label: "Le remplacer" },
-                    { value: "over", label: "Importer par-dessus" },
+                    { value: "replace", label: t("Le remplacer") },
+                    { value: "over", label: t("Importer par-dessus") },
                   ]}
                 />
               </Section>
@@ -967,12 +948,10 @@ export default function ImportDialog({
         <div className="flex items-center justify-end gap-2 border-t border-zinc-800 px-5 py-3">
           <p aria-live="polite" className="mr-auto hidden text-xs text-zinc-400 sm:block">
             {pending
-              ? "Calcul de l'aperçu…"
-              : "Aperçu en direct — le dessin n'est modifié qu'à la validation."}
+              ? t("Calcul de l'aperçu…")
+              : t("Aperçu en direct — le dessin n'est modifié qu'à la validation.")}
           </p>
-          <button type="button" onClick={onCancel} className={buttonClass}>
-            Annuler
-          </button>
+          <button type="button" onClick={onCancel} className={buttonClass}>{t("Annuler")}</button>
           <button
             type="button"
             onClick={apply}

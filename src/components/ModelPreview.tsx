@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { multiply, ortho, rotation, toMat4 } from "../lib/mat4";
 import type { ModelMesh } from "../lib/model3d";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
 
 /* ------------------------------------------------------------------ */
@@ -60,6 +61,7 @@ interface Props {
 }
 
 export default function ModelPreview({ mesh, className }: Props) {
+  const { t } = useI18n();
   const holderRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<GL | null>(null);
@@ -249,7 +251,7 @@ export default function ModelPreview({ mesh, className }: Props) {
     <div ref={holderRef} className={cn("relative min-h-0 overflow-hidden bg-zinc-950", className)}>
       <canvas
         ref={canvasRef}
-        aria-label="Aperçu du modèle 3D"
+        aria-label={t("Aperçu du modèle 3D")}
         className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -289,13 +291,13 @@ export default function ModelPreview({ mesh, className }: Props) {
 
       {mesh.stats.boxes === 0 && !failed && (
         <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-zinc-400">
-          Peignez une épaisseur sur les pixels colorés pour voir le volume apparaître.
+          {t("Peignez une épaisseur sur les pixels colorés pour voir le volume apparaître.")}
         </p>
       )}
 
       {failed && (
         <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-zinc-400">
-          L'aperçu 3D n'est pas disponible dans ce navigateur — l'export .glb reste possible.
+          {t("L'aperçu 3D n'est pas disponible dans ce navigateur — l'export .glb reste possible.")}
         </p>
       )}
     </div>

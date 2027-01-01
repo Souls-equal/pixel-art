@@ -10,6 +10,7 @@ import {
   type CropPoint,
 } from "../lib/crop";
 import type { ImportCrop, ImportSource } from "../lib/importImage";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
 
 interface Drag {
@@ -43,6 +44,7 @@ const HANDLES: Array<{ edge: CropEdge; position: string; cursor: string }> = [
 ];
 
 export default function CropSelector({ source, crop, aspect, grid = null, onChange }: Props) {
+  const { t } = useI18n();
   const paneRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pane, setPane] = useState({ w: 0, h: 0 });
@@ -157,7 +159,7 @@ export default function CropSelector({ source, crop, aspect, grid = null, onChan
         >
           <canvas
             ref={canvasRef}
-            aria-label={`Image source ${source.width} × ${source.height} px`}
+            aria-label={t("Image source {w} × {h} px", { w: source.width, h: source.height })}
             className="block"
             style={{ width: dw, height: dh }}
           />
@@ -173,7 +175,7 @@ export default function CropSelector({ source, crop, aspect, grid = null, onChan
           />
           <div
             role="group"
-            aria-label="Sélection à importer"
+            aria-label={t("Sélection à importer")}
             tabIndex={0}
             data-handle="move"
             onKeyDown={onKeyDown}

@@ -20,6 +20,7 @@ import {
   Undo2,
   type LucideIcon,
 } from "lucide-react";
+import { useI18n } from "../lib/i18n";
 import type { Tool } from "../lib/art";
 import type { TransformOp } from "../lib/transform";
 import { cn } from "../utils/cn";
@@ -130,83 +131,94 @@ const Divider = () => (
 );
 
 export default function Toolbar(props: ToolbarProps) {
+  const { t } = useI18n();
   const { tool, shapeFilled } = props;
   const isShape = tool === "rectangle" || tool === "circle";
 
   return (
     <div className="flex items-center gap-1 overflow-x-auto p-2 lg:grid lg:grid-cols-2">
-      {TOOLS.map((t) => (
-        <ToolButton
-          key={t.id}
-          icon={t.icon}
-          label={t.label}
-          title={t.hint ?? `${t.label} (${t.shortcut})`}
-          badge={
-            t.id === "replace" ? props.tolerance : t.id === "outline" ? props.outlineThickness : null
-          }
-          selected={tool === t.id}
-          onClick={() => props.onToolChange(t.id)}
-        />
-      ))}
+      {TOOLS.map((item) => {
+        const label = t(item.label);
+        const title = item.hint
+          ? t(item.hint, { n: item.id === "replace" ? props.tolerance : props.outlineThickness })
+          : `${label} (${item.shortcut})`;
+        return (
+          <ToolButton
+            key={item.id}
+            icon={item.icon}
+            label={label}
+            title={title}
+            badge={
+              item.id === "replace"
+                ? props.tolerance
+                : item.id === "outline"
+                  ? props.outlineThickness
+                  : null
+            }
+            selected={tool === item.id}
+            onClick={() => props.onToolChange(item.id)}
+          />
+        );
+      })}
 
       <Divider />
 
       <ToolButton
         icon={SquareDashed}
-        label="Rempli"
-        title="Rectangles et ellipses remplis plutôt qu'en contour"
+        label={t("Rempli")}
+        title={t("Rectangles et ellipses remplis plutôt qu'en contour")}
         pressed={shapeFilled}
         disabled={!isShape}
         onClick={props.onToggleShapeFilled}
       />
       <ToolButton
         icon={Frame}
-        label="Dedans"
-        title="Contour vers l'intérieur du dessin plutôt qu'autour"
+        label={t("Dedans")}
+        title={t("Contour vers l'intérieur du dessin plutôt qu'autour")}
         pressed={props.outlineInside}
         disabled={tool !== "outline"}
         onClick={props.onToggleOutlineInside}
       />
       <ToolButton
         icon={FlipVertical2}
-        label="Symétrie"
-        title="Dessiner en symétrie gauche-droite (trait par trait). Pour retourner tout le dessin, voir « Miroir H » plus bas."
+        label={t("Symétrie")}
+        title={t("Dessiner en symétrie gauche-droite (trait par trait). Pour retourner tout le dessin, voir « Miroir H » plus bas.")}
         pressed={props.mirror}
         onClick={props.onToggleMirror}
       />
       <ToolButton
         icon={Grid3x3}
-        label="Grille"
-        title="Afficher la grille (visible à partir du zoom 4×)"
+        label={t("Grille")}
+        title={t("Afficher la grille (visible à partir du zoom 4×)")}
         pressed={props.showGrid}
         onClick={props.onToggleGrid}
       />
-      <ToolButton icon={Trash2} label="Effacer" title="Effacer toute la toile" onClick={props.onClear} />
+      <ToolButton icon={Trash2} label={t("Effacer")} title={t("Effacer toute la toile")} onClick={props.onClear} />
 
       <Divider />
 
       <ToolButton
         icon={FlipHorizontal2}
-        label="Miroir H"
-        title="Miroir horizontal : retourner tout le dessin gauche ↔ droite (le relief suit)"
+        label={t("Miroir H")}
+        title={t("Miroir horizontal : retourner tout le dessin gauche ↔ droite (le relief suit)")}
         onClick={() => props.onTransform("flip-h")}
       />
       <ToolButton
         icon={FlipVertical2}
-        label="Miroir V"
-        title="Miroir vertical : retourner tout le dessin haut ↔ bas (le relief suit)"
+        label={t("Miroir V")}
+        title={t("Miroir vertical : retourner tout le dessin haut ↔ bas (le relief suit)")}
         onClick={() => props.onTransform("flip-v")}
       />
       <ToolButton
         icon={RotateCw}
-        label="Tourner ↻"
-        title="Rotation de 90° dans le sens horaire (largeur et hauteur s'échangent)"
+        label={t("Tourner ↻")}
+        title={t("Rotation de 90° dans le sens horaire (largeur et hauteur s'échangent)")}
         onClick={() => props.onTransform("rotate-cw")}
       />
       <ToolButton
         icon={RotateCcw}
-        label="Tourner ↺"
-        title="Rotation de 90° dans le sens anti-horaire (largeur et hauteur s'échangent)"
+        label={t("Tourner ↺")}
+        title={t("Rotation de 90° dans le sens anti-horaire (largeur et hauteur s'échangent)")}
         onClick={() => props.onTransform("rotate-ccw")}
       />
 
@@ -214,15 +226,15 @@ export default function Toolbar(props: ToolbarProps) {
 
       <ToolButton
         icon={Undo2}
-        label="Annuler"
-        title="Annuler (Ctrl+Z)"
+        label={t("Annuler#undo")}
+        title={t("Annuler (Ctrl+Z)")}
         disabled={!props.canUndo}
         onClick={props.onUndo}
       />
       <ToolButton
         icon={Redo2}
-        label="Rétablir"
-        title="Rétablir (Ctrl+Y)"
+        label={t("Rétablir")}
+        title={t("Rétablir (Ctrl+Y)")}
         disabled={!props.canRedo}
         onClick={props.onRedo}
       />

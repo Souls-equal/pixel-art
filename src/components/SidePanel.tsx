@@ -9,6 +9,7 @@ import {
   type ArtTemplate,
   type ResizeMode,
 } from "../lib/art";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
 import ZoneSizeForm from "./ZoneSizeForm";
 import { ColorWell, Section, Toggle, buttonClass, inputClass } from "./ui";
@@ -24,12 +25,13 @@ function Swatch({
   onClick: () => void;
   onRemove?: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="group relative">
       <button
         type="button"
         title={value}
-        aria-label={`Couleur ${value}`}
+        aria-label={t("Couleur {hex}", { hex: value })}
         aria-pressed={active}
         onClick={onClick}
         style={{ backgroundColor: value }}
@@ -41,8 +43,8 @@ function Swatch({
       {onRemove && (
         <button
           type="button"
-          aria-label={`Retirer ${value}`}
-          title="Retirer cette couleur"
+          aria-label={t("Retirer {hex}", { hex: value })}
+          title={t("Retirer cette couleur")}
           onClick={onRemove}
           className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-zinc-950 text-zinc-200 opacity-0 ring-1 ring-zinc-600 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
         >
@@ -62,6 +64,7 @@ function TemplateButton({
   disabled: boolean;
   onClick: () => void;
 }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLCanvasElement>(null);
   const { size, name } = template;
   useEffect(() => {
@@ -73,12 +76,12 @@ function TemplateButton({
     <button
       type="button"
       disabled={disabled}
-      title={disabled ? `Il faut une zone d'au moins ${size} × ${size} px` : name}
+      title={disabled ? t("Il faut une zone d'au moins {n} × {n} px", { n: size }) : t(name)}
       onClick={onClick}
       className="flex flex-col items-center gap-1.5 rounded-lg p-1.5 text-xs text-zinc-300 transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
     >
       <canvas ref={ref} width={size} height={size} className="pixelated h-11 w-11" />
-      <span className="max-w-full truncate">{name}</span>
+      <span className="max-w-full truncate">{t(name)}</span>
     </button>
   );
 }
@@ -104,6 +107,7 @@ interface SidePanelProps {
 }
 
 export default function SidePanel(props: SidePanelProps) {
+  const { t } = useI18n();
   const { width, height, color, onColorChange, recentColors, customColors, exportBg } = props;
   const [paletteName, setPaletteName] = useState(PALETTES[0].name);
   const [hexInput, setHexInput] = useState(color);
@@ -113,33 +117,33 @@ export default function SidePanel(props: SidePanelProps) {
 
   return (
     <div>
-      <Section title="Taille de la zone">
+      <Section title={t("Taille de la zone")}>
         <ZoneSizeForm width={width} height={height} onResize={props.onResize} />
       </Section>
 
-      <Section title="Importer une image">
+      <Section title={t("Importer une image")}>
         <button type="button" onClick={props.onChooseImage} className={cn(buttonClass, "w-full")}>
           <ImagePlus className="h-4 w-4" />
-          Choisir une image
+          {t("Choisir une image")}
         </button>
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-          Vous choisissez la partie de l'image à garder, puis sa taille de rendu, les couleurs et le
-          style — tout s'affiche en direct avant validation. Glisser-déposer et Ctrl+V fonctionnent
-          aussi.
+          {t(
+            "Vous choisissez la partie de l'image à garder, puis sa taille de rendu, les couleurs et le style — tout s'affiche en direct avant validation. Glisser-déposer et Ctrl+V fonctionnent aussi."
+          )}
         </p>
       </Section>
 
-      <Section title="Couleur">
+      <Section title={t("Couleur")}>
         <div className="flex items-center gap-3">
           <ColorWell
-            label="Choisir une couleur"
+            label={t("Choisir une couleur")}
             value={color}
             onChange={onColorChange}
             className="h-10 w-10"
           />
           <input
             type="text"
-            aria-label="Code hexadécimal"
+            aria-label={t("Code hexadécimal")}
             value={hexInput}
             spellCheck={false}
             onChange={(e) => {
@@ -153,8 +157,8 @@ export default function SidePanel(props: SidePanelProps) {
           <button
             type="button"
             onClick={props.onAddCustomColor}
-            aria-label="Ajouter à mes couleurs"
-            title="Ajouter à mes couleurs"
+            aria-label={t("Ajouter à mes couleurs")}
+            title={t("Ajouter à mes couleurs")}
             className={cn(buttonClass, "px-2.5")}
           >
             <Plus className="h-4 w-4" />
@@ -162,13 +166,13 @@ export default function SidePanel(props: SidePanelProps) {
         </div>
 
         <select
-          aria-label="Palette"
+          aria-label={t("Palette")}
           value={paletteName}
           onChange={(e) => setPaletteName(e.target.value)}
           className={cn(inputClass, "mb-2 mt-4")}
         >
           {PALETTES.map((p) => (
-            <option key={p.name}>{p.name}</option>
+            <option key={p.name}>{t(p.name)}</option>
           ))}
         </select>
         <div className="grid grid-cols-8 gap-1.5">
@@ -179,7 +183,7 @@ export default function SidePanel(props: SidePanelProps) {
 
         {customColors.length > 0 && (
           <>
-            <p className="mb-1.5 mt-4 text-xs text-zinc-300">Mes couleurs</p>
+            <p className="mb-1.5 mt-4 text-xs text-zinc-300">{t("Mes couleurs")}</p>
             <div className="grid grid-cols-8 gap-1.5">
               {customColors.map((c) => (
                 <Swatch
@@ -196,7 +200,7 @@ export default function SidePanel(props: SidePanelProps) {
 
         {recentColors.length > 0 && (
           <>
-            <p className="mb-1.5 mt-4 text-xs text-zinc-300">Utilisées récemment</p>
+            <p className="mb-1.5 mt-4 text-xs text-zinc-300">{t("Utilisées récemment")}</p>
             <div className="grid grid-cols-8 gap-1.5">
               {recentColors.map((c) => (
                 <Swatch key={c} value={c} active={c === color} onClick={() => onColorChange(c)} />
@@ -206,22 +210,22 @@ export default function SidePanel(props: SidePanelProps) {
         )}
       </Section>
 
-      <Section title="Modèles">
+      <Section title={t("Modèles")}>
         <div className="-mx-1.5 grid grid-cols-4">
-          {TEMPLATES.map((t) => (
+          {TEMPLATES.map((tpl) => (
             <TemplateButton
-              key={t.name}
-              template={t}
-              disabled={Math.min(width, height) < t.size}
-              onClick={() => props.onLoadTemplate(t)}
+              key={tpl.name}
+              template={tpl}
+              disabled={Math.min(width, height) < tpl.size}
+              onClick={() => props.onLoadTemplate(tpl)}
             />
           ))}
         </div>
       </Section>
 
-      <Section title="Exporter en PNG">
+      <Section title={t("Exporter en PNG")}>
         <label className="block text-xs text-zinc-300">
-          Nom du fichier
+          {t("Nom du fichier")}
           <span className="mt-1 flex items-center gap-2">
             <input
               type="text"
@@ -236,13 +240,13 @@ export default function SidePanel(props: SidePanelProps) {
 
         <div className="mt-4 flex h-9 items-center gap-3">
           <Toggle
-            label="Fond transparent"
+            label={t("Fond transparent")}
             checked={exportBg === null}
             onChange={(v) => props.onExportBgChange(v ? null : "#ffffff")}
           />
           {exportBg !== null && (
             <ColorWell
-              label="Couleur du fond"
+              label={t("Couleur du fond")}
               value={exportBg}
               onChange={props.onExportBgChange}
             />
@@ -255,7 +259,7 @@ export default function SidePanel(props: SidePanelProps) {
           className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 py-3 text-sm font-bold text-zinc-950 transition-colors hover:bg-lime-300"
         >
           <Download className="h-5 w-5" strokeWidth={2.4} />
-          Télécharger en {width} × {height} px
+          {t("Télécharger en {w} × {h} px", { w: width, h: height })}
         </button>
       </Section>
     </div>
