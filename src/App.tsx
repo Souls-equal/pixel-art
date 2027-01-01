@@ -99,7 +99,7 @@ import {
   type PasteMode,
   type Selection,
 } from "./lib/selection";
-import { recolorFragment, type Material } from "./lib/materials";
+import { countMask, recolorFragment, type Material, type ProtectMask } from "./lib/materials";
 import {
   clampFragment,
   fragmentSelection,
@@ -347,6 +347,10 @@ export default function App() {
   const referenceInputRef = useRef<HTMLInputElement>(null);
   /** Ctrl+S hors modification : la galerie s'ouvre avec le nom à choisir */
   const [askName, setAskName] = useState(false);
+  /** Couleurs qui ne changent jamais dans les variantes de matériau */
+  const [lockedColors, setLockedColors] = useState<number[]>([]);
+  /** Zone de la toile exclue des variantes de matériau (une case par pixel) */
+  const [protectMask, setProtectMask] = useState<ProtectMask | null>(null);
   /** Relief copié depuis un autre modèle, prêt à être collé */
   const [reliefClip, setReliefClip] = useState<ReliefStamp | null>(null);
   /** Gestionnaire de molette courant : zoom, ou tolérance de l'outil Remplacer */
@@ -504,10 +508,67 @@ export default function App() {
     notify(t(TRANSFORM_LABELS[op]));
   };
 
+  /** Masque de protection valable pour la toile courante (taille à jour) */
+  const activeProtect =
+    protectMask && protectMask.width === doc.width && protectMask.height === doc.height
+      ? protectMask
+      : null;
+  const protectedCount = activeProtect ? countMask(activeProtect.cells) : 0;
+
+  /** Ajoute la couleur du pinceau aux couleurs conservées */
+  const addLockedColor = () => {
+    const value = hexToPixel(color);
+    setLockedColors((prev) => (prev.includes(value) ? prev : [...prev, value]));
+    notify(t("Couleur {hex} conservée dans les variantes", { hex: color }));
+  };
+
+  const removeLockedColor = (hex: string) => {
+    const value = hexToPixel(hex);
+    setLockedColors((prev) => prev.filter((c) => c !== value));
+  };
+
+  /** Protège la sélection courante : elle gardera ses couleurs dans les variantes */
+  const protectSelection = () => {
+    const sel = selection;
+    if (!sel) {
+      notify(t("Sélectionnez d'abord une zone à protéger"), true);
+      return;
+    }
+    const { width, height } = docRef.current;
+    const cells =
+      activeProtect?.cells.slice() ?? new Uint8Array(width * height);
+    let added = 0;
+    for (let j = 0; j < sel.h; j++) {
+      const y = sel.y + j;
+      if (y < 0 || y >= height) continue;
+      for (let i = 0; i < sel.w; i++) {
+        if (!sel.mask[j * sel.w + i]) continue;
+        const x = sel.x + i;
+        if (x < 0 || x >= width) continue;
+        const at = y * width + x;
+        if (cells[at]) continue;
+        cells[at] = 1;
+        added++;
+      }
+    }
+    setProtectMask({ width, height, cells });
+    notify(
+      added > 0
+        ? t("{n} cases protégées — elles garderont leurs couleurs", { n: added })
+        : t("Cette zone était déjà protégée")
+    );
+  };
+
+  const clearProtect = () => {
+    setProtectMask(null);
+    notify(t("Zone non affectée effacée"));
+  };
+
   /**
    * « Variante de matériau » : copie la sélection à côté de l'original, avec les
    * couleurs du matériau choisi. La copie flotte (rien n'est écrasé) et garde le
-   * relief, on la déplace puis on la valide.
+   * relief, on la déplace puis on la valide. Les **couleurs conservées** et la
+   * **zone non affectée** gardent leur teinte.
    */
   const createVariant = (material: Material) => {
     const sel = selection;
@@ -522,7 +583,10 @@ export default function App() {
       notify(t("La sélection est vide : rien à décliner"), true);
       return;
     }
-    const recolored = recolorFragment(fragment, material);
+    const recolored = recolorFragment(fragment, material, {
+      locked: new Set(lockedColors),
+      protect: activeProtect,
+    });
     const { width, height } = before.doc;
     // La copie se pose à côté de l'original : à droite s'il y a la place, sinon en dessous
     let x = sel.x + sel.w + 1;
@@ -542,7 +606,10 @@ export default function App() {
       t("Variante « {material} » créée ({n} tons) — déplacez-la, puis validez (Entrée)", {
         material: t(material.name),
         n: recolored.shades,
-      })
+      }) +
+        (recolored.kept > 0
+          ? " " + t("({n} cases gardent leurs couleurs)", { n: recolored.kept })
+          : "")
     );
   };
 
@@ -1288,6 +1355,8 @@ export default function App() {
   const loadArtwork = (art: Artwork) => {
     // L'objet collé rejoint le dessin avant de le quitter
     if (floatRef.current) acceptFloat(true);
+    // La zone protégée appartenait au dessin précédent
+    setProtectMask(null);
     setSelection(null);
     // Une modification en cours est enregistrée avant de changer de dessin
     commitEditing();
@@ -1668,6 +1737,17 @@ export default function App() {
   const materialVariants = {
     ready: selection !== null,
     onCreate: createVariant,
+    locked: lockedColors.map(pixelToHex),
+    currentColor: color,
+    onAddLocked: addLockedColor,
+    onRemoveLocked: removeLockedColor,
+    onClearLocked: () => {
+      setLockedColors([]);
+      notify(t("Plus aucune couleur conservée"));
+    },
+    protectedCount,
+    onProtectSelection: protectSelection,
+    onClearProtect: clearProtect,
   };
   const referenceLayer = {
     name: referenceName,
@@ -1827,6 +1907,7 @@ export default function App() {
                   brush={tool === "fill" || tool === "picker" ? 1 : brush}
                   showBrush={tool !== "pan" && tool !== "wand"}
                   thickness={mode === "3d" ? view.thickness : null}
+                  protectedCells={activeProtect?.cells ?? null}
                   reference={referenceImage}
                   referenceAlpha={referenceOpacity / 100}
                   highlight={replacePreview?.mask ?? null}

@@ -2,10 +2,9 @@ import { Box, ClipboardPaste, Copy, Layers, Plus, Sparkles, TriangleAlert } from
 import type { ResizeMode } from "../lib/art";
 import { MAX_THICKNESS, type ModelMesh } from "../lib/model3d";
 import type { ReliefStamp } from "../lib/reliefClipboard";
-import type { Material } from "../lib/materials";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
-import MaterialPanel from "./MaterialPanel";
+import MaterialPanel, { type MaterialVariantsProps } from "./MaterialPanel";
 import ReferencePanel, { type ReferenceLayer } from "./ReferencePanel";
 import ZoneSizeForm from "./ZoneSizeForm";
 import { Section, Slider, Toggle, buttonClass } from "./ui";
@@ -37,7 +36,7 @@ interface Props {
   /** Calque de référence importé (modèle `.glb` en fond gris translucide) */
   reference: ReferenceLayer;
   /** Variantes de matériau : une copie flottante aux couleurs du matériau */
-  variants: { ready: boolean; onCreate: (material: Material) => void };
+  variants: MaterialVariantsProps;
 }
 
 export default function ModelPanel({

@@ -110,6 +110,24 @@ de l'ombre la plus profonde à la lumière.
 3. déplacez-la, retournez-la, puis **validez** (Entrée) — c'est l'objet flottant
    habituel.
 
+Deux exceptions évitent de tout recolorer — elles ne concernent que les
+variantes, jamais le dessin :
+
+- **Couleurs conservées** : choisissez une couleur (pipette ou code hexadécimal),
+  puis « Conserver la couleur active ». Ces teintes gardent leur valeur dans
+  toutes les variantes — un contour noir, une gemme, un reflet — et ne prennent
+  pas de ton du matériau : les autres couleurs se répartissent sur les cinq tons
+  comme si elles n'étaient pas là. Chaque pastille se retire d'un clic, « Tout »
+  vide la liste.
+- **Zone non affectée** : sélectionnez une zone puis « Protéger la sélection ».
+  Les cases protégées (teintées en **ambre** sur la toile) gardent leurs couleurs
+  et ne comptent pas dans le classement des ombres ; on peut protéger plusieurs
+  zones à la suite (elles s'ajoutent) et « Tout déprotéger » les efface. La zone
+  est propre au dessin courant : ouvrir une création remet la protection à zéro.
+
+Un décompte s'affiche dans les deux cas (« n cases gardent leurs couleurs »),
+pour savoir ce qui a été laissé de côté.
+
 Les couleurs sont réécrites **par niveau d'ombre** : le ton le plus sombre de la
 sélection prend l'ombre du matériau, le plus clair prend sa lumière, et les tons
 intermédiaires se répartissent entre les deux. Un dégradé de bois devient donc un

@@ -87,22 +87,77 @@ export function materialScale(source: number[], material: Material): Map<number,
   return map;
 }
 
+/** Masque de protection : une case par pixel de la toile (1 = jamais recolorée) */
+export interface ProtectMask {
+  width: number;
+  height: number;
+  cells: Uint8Array;
+}
+
+export interface RecolorOptions {
+  /** Couleurs qui ne changent **jamais**, quel que soit l'endroit (contour noir, gemme…) */
+  locked?: Set<number>;
+  /** Zone de la toile exclue de la recoloration */
+  protect?: ProtectMask | null;
+}
+
 /**
  * Copie d'un morceau (pixels **et** épaisseurs) aux couleurs d'un matériau.
- * Les cases transparentes le restent, le relief est conservé tel quel.
+ *
+ * Les cases transparentes le restent, le relief est conservé tel quel. Les
+ * **couleurs conservées** et les cases de la **zone non affectée** gardent leur
+ * teinte d'origine — et ne comptent pas dans le classement des ombres, sinon
+ * elles voleraient un ton du matériau.
  */
 export function recolorFragment(
   fragment: Fragment,
-  material: Material
-): { fragment: Fragment; shades: number } {
-  const map = materialScale([...fragment.pixels], material);
+  material: Material,
+  options: RecolorOptions = {}
+): { fragment: Fragment; shades: number; kept: number } {
+  const locked = options.locked ?? new Set<number>();
+  const protect = options.protect ?? null;
+  const keep = new Uint8Array(fragment.pixels.length);
+  const source: number[] = [];
+  let kept = 0;
+  for (let j = 0; j < fragment.h; j++) {
+    for (let i = 0; i < fragment.w; i++) {
+      const index = j * fragment.w + i;
+      const pixel = fragment.pixels[index];
+      if (pixel === 0) continue;
+      const x = fragment.x + i;
+      const y = fragment.y + j;
+      const excluded =
+        locked.has(pixel) ||
+        (protect !== null &&
+          x >= 0 &&
+          y >= 0 &&
+          x < protect.width &&
+          y < protect.height &&
+          protect.cells[y * protect.width + x] === 1);
+      if (excluded) {
+        keep[index] = 1;
+        kept++;
+        continue;
+      }
+      source.push(pixel);
+    }
+  }
+  const map = materialScale(source, material);
   const pixels = new Uint32Array(fragment.pixels.length);
   for (let i = 0; i < fragment.pixels.length; i++) {
     const pixel = fragment.pixels[i];
-    pixels[i] = pixel === 0 ? 0 : (map.get(pixel) ?? pixel);
+    pixels[i] = pixel === 0 ? 0 : keep[i] ? pixel : (map.get(pixel) ?? pixel);
   }
   return {
     fragment: { ...fragment, pixels, thickness: fragment.thickness.slice() },
     shades: map.size,
+    kept,
   };
+}
+
+/** Nombre de cases à 1 dans un masque (compteur de la zone non affectée) */
+export function countMask(cells: Uint8Array): number {
+  let count = 0;
+  for (let i = 0; i < cells.length; i++) if (cells[i]) count++;
+  return count;
 }
