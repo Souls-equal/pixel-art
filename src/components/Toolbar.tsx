@@ -6,6 +6,7 @@ import {
   Frame,
   Grid3x3,
   Hand,
+  Wand2,
   PaintBucket,
   Pencil,
   Pipette,
@@ -82,7 +83,14 @@ const TOOLS: Array<{
     label: "Déplacer",
     shortcut: "H",
     icon: Hand,
-    hint: "Déplacer (H) — glissez sur la toile pour sélectionner une zone, puis glissez l'intérieur de la sélection pour la déplacer avec son contenu. Ce qui sort de la toile est perdu. Flèches : 1 px, Maj + flèches : 8 px, Ctrl+Z annule. Clic du milieu : déplacer la vue.",
+    hint: "Déplacer (H) — glissez sur la toile pour sélectionner une zone, puis glissez l'intérieur de la sélection pour la déplacer avec son contenu. Ce qui sort de la toile est perdu. Flèches : 1 px, Maj + flèches : 8 px, Ctrl+Z annule. Ctrl+clic : sélectionner une couleur. Clic du milieu : déplacer la vue.",
+  },
+  {
+    id: "wand",
+    label: "Par couleur",
+    shortcut: "K",
+    icon: Wand2,
+    hint: "Par couleur (K) — cliquez une case : toutes les cases de la même couleur sont sélectionnées, même non contiguës. Copiez (Ctrl+C), coupez (Ctrl+X), dupliquez (Ctrl+D) ou déplacez-les à la souris.",
   },
 ];
 

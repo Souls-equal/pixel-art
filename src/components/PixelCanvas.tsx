@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { drawPixels, type Snapshot } from "../lib/art";
-import { insideRect, type SelectionRect } from "../lib/selection";
+import { insideSelection, type Selection } from "../lib/selection";
 import type { Thickness } from "../lib/model3d";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
@@ -21,8 +21,8 @@ interface PixelCanvasProps {
   thickness?: Thickness | null;
   /** Cases à mettre en évidence (aperçu de l'outil Remplacer) */
   highlight?: Uint8Array | null;
-  /** Zone sélectionnée avec l'outil Déplacer */
-  selection?: SelectionRect | null;
+  /** Sélection courante (rectangle ou couleur) */
+  selection?: Selection | null;
   /** Bulle affichée à côté du curseur */
   note?: string | null;
   /** Curseur imposé par l'extérieur (toile survolée depuis le fond du workspace) */
@@ -63,6 +63,7 @@ export default function PixelCanvas({
   const { t } = useI18n();
   const { width, height, pixels } = doc;
   const drawRef = useRef<HTMLCanvasElement | null>(null);
+  const selectionRef = useRef<HTMLCanvasElement | null>(null);
   const veilRef = useRef<HTMLCanvasElement | null>(null);
   const veilDataRef = useRef<{ key: string; data: ImageData } | null>(null);
   const markRef = useRef<HTMLCanvasElement | null>(null);
@@ -122,6 +123,41 @@ export default function PixelCanvas({
     ctx.putImageData(mark, 0, 0);
   }, [highlight, width, height]);
 
+  /** Teinte verte translucide + contour sur les cases sélectionnées */
+  useLayoutEffect(() => {
+    const canvas = selectionRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    ctx.clearRect(0, 0, width, height);
+    if (!selection) return;
+    const image = ctx.createImageData(width, height);
+    const data = image.data;
+    const { x: sx, y: sy, w: sw, h: sh, mask } = selection;
+    const selected = (x: number, y: number) => {
+      const i = x - sx;
+      const j = y - sy;
+      if (i < 0 || j < 0 || i >= sw || j >= sh) return false;
+      return mask[j * sw + i] === 1;
+    };
+    for (let j = 0; j < sh; j++) {
+      const y = sy + j;
+      if (y < 0 || y >= height) continue;
+      for (let i = 0; i < sw; i++) {
+        if (mask[j * sw + i] !== 1) continue;
+        const x = sx + i;
+        if (x < 0 || x >= width) continue;
+        const edge =
+          !selected(x - 1, y) || !selected(x + 1, y) || !selected(x, y - 1) || !selected(x, y + 1);
+        const at = (y * width + x) * 4;
+        data[at] = 163; // lime-400
+        data[at + 1] = 230;
+        data[at + 2] = 53;
+        data[at + 3] = edge ? 255 : 60;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  }, [selection, width, height, zoom]);
+
   const cellAt = (e: React.PointerEvent) => {
     const r = drawRef.current!.getBoundingClientRect();
     return {
@@ -161,7 +197,7 @@ export default function PixelCanvas({
         className={cn(
           "absolute inset-0 h-full w-full touch-none select-none",
           zoom >= 1 && "pixelated",
-          selection && insideHover && insideRect(selection, insideHover.x, insideHover.y)
+          selection && insideHover && insideSelection(selection, insideHover.x, insideHover.y)
             ? "cursor-move"
             : "cursor-crosshair"
         )}
@@ -250,19 +286,16 @@ export default function PixelCanvas({
       )}
 
       {selection && (
-        <div
+        <canvas
+          ref={selectionRef}
+          width={width}
+          height={height}
           aria-hidden
-          className="pointer-events-none absolute"
-          style={{
-            left: selection.x * zoom,
-            top: selection.y * zoom,
-            width: selection.w * zoom,
-            height: selection.h * zoom,
-          }}
-        >
-          <div className="absolute inset-0 border-2 border-lime-400" />
-          <div className="absolute inset-0 border border-dashed border-zinc-950/80" />
-        </div>
+          className={cn(
+            "pointer-events-none absolute inset-0 h-full w-full",
+            zoom >= 1 && "pixelated"
+          )}
+        />
       )}
 
       {hover && showBrush && zoom * brush >= 4 && (

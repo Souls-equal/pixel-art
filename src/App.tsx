@@ -24,6 +24,7 @@ import {
 import PixelCanvas from "./components/PixelCanvas";
 import Toolbar from "./components/Toolbar";
 import LibraryDialog from "./components/LibraryDialog";
+import SelectionBar from "./components/SelectionBar";
 import { artworkFrom, groupIntoFolder, listArtworks, saveArtwork, type Artwork } from "./lib/library";
 import SidePanel from "./components/SidePanel";
 import ImportDialog from "./components/ImportDialog";
@@ -89,11 +90,19 @@ import {
 } from "./lib/storage";
 import { useI18n } from "./lib/i18n";
 import {
-  insideRect,
+  copySelection,
+  eraseSelection,
+  fragmentCount,
+  insideSelection,
   moveSelection,
-  rectFromPoints,
-  shiftRect,
-  type SelectionRect,
+  pasteFragment,
+  selectionFromColor,
+  selectionFromRect,
+  selectionOfFragment,
+  shiftSelection,
+  type Fragment,
+  type PasteMode,
+  type Selection,
 } from "./lib/selection";
 import { cn } from "./utils/cn";
 
@@ -114,6 +123,7 @@ const SHORTCUTS: Record<string, Tool> = {
   r: "rectangle",
   o: "circle",
   h: "pan",
+  k: "wand",
 };
 
 /**
@@ -183,6 +193,8 @@ type Stroke =
   | { kind: "pan"; x: number; y: number; left: number; top: number }
   /** Outil « Déplacer » : tracé d'une nouvelle sélection */
   | { kind: "marquee"; x: number; y: number }
+  /** Outil « Par couleur » : case cliquée */
+  | { kind: "colorSelect" }
   /** Outil « Déplacer » : déplacement du contenu de la sélection */
   | {
       kind: "move";
@@ -192,7 +204,7 @@ type Stroke =
       startY: number;
       dx: number;
       dy: number;
-      rect: SelectionRect;
+      rect: Selection;
       before: Snapshot;
       beforeThickness: Thickness;
     }
@@ -287,8 +299,10 @@ export default function App() {
   const [outlineThickness, setOutlineThickness] = useState(1);
   const [outlineInside, setOutlineInside] = useState(false);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
-  /** Zone sélectionnée avec l'outil « Déplacer » (cases de la toile) */
-  const [selection, setSelection] = useState<SelectionRect | null>(null);
+  /** Zone sélectionnée : rectangle tracé, ou toutes les cases d'une couleur */
+  const [selection, setSelection] = useState<Selection | null>(null);
+  /** Morceau copié, réutilisable d'un dessin à l'autre pendant la session */
+  const [clip, setClip] = useState<{ fragment: Fragment; mode: PasteMode } | null>(null);
   /** Curseur du pinceau quand la souris est sur le fond du workspace */
   const [padCell, setPadCell] = useState<{ x: number; y: number } | null>(null);
   /** Identifiant du pointeur qui a commencé son geste sur le fond du workspace */
@@ -451,6 +465,105 @@ export default function App() {
     if (t > 0) setBrushThickness(Math.min(MAX_THICKNESS, t));
   };
 
+  /** Sélectionne toutes les cases de la couleur cliquée (outil « Par couleur ») */
+  const selectByColorAt = (x: number, y: number) => {
+    const { width, height, pixels } = docRef.current;
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const value = pixels[y * width + x];
+    const next = selectionFromColor(pixels, width, height, value);
+    if (!next) {
+      setSelection(null);
+      return;
+    }
+    setSelection(next);
+    notify(t("{n} cases de la même couleur sélectionnées", { n: next.count }));
+  };
+
+  /** Copie le contenu de la sélection dans le presse-papiers */
+  const copySelectionToClip = () => {
+    if (!selection) return;
+    const fragment = copySelection(docRef.current, thicknessRef.current, selection);
+    const count = fragmentCount(fragment);
+    if (count === 0) {
+      notify(t("La sélection est vide : rien à copier"), true);
+      return;
+    }
+    setClip((prev) => ({ fragment, mode: prev?.mode ?? "front" }));
+    notify(t("{n} cases copiées", { n: count }));
+  };
+
+  /** Coupe : copie puis vide les cases sélectionnées */
+  const cutSelection = () => {
+    if (!selection) return;
+    const before = scene();
+    const fragment = copySelection(before.doc, before.thickness, selection);
+    const count = fragmentCount(fragment);
+    if (count === 0) {
+      notify(t("La sélection est vide : rien à couper"), true);
+      return;
+    }
+    const next = eraseSelection(before.doc, before.thickness, selection);
+    record(before);
+    show(next.doc);
+    showThickness(next.thickness);
+    setClip((prev) => ({ fragment, mode: prev?.mode ?? "front" }));
+    notify(t("{n} cases coupées", { n: count }));
+  };
+
+  /** Supprime le contenu de la sélection (les cases deviennent transparentes) */
+  const deleteSelection = () => {
+    if (!selection) return;
+    const before = scene();
+    const next = eraseSelection(before.doc, before.thickness, selection);
+    if (next.doc === before.doc && next.thickness === before.thickness) return;
+    record(before);
+    show(next.doc);
+    showThickness(next.thickness);
+    notify(t("Sélection effacée"));
+  };
+
+  /** Colle le presse-papiers : à sa position d'origine, ramenée dans la toile */
+  const pasteClip = (mode: PasteMode = clip?.mode ?? "front") => {
+    if (!clip) return;
+    const before = scene();
+    const { width, height } = before.doc;
+    const x = clamp(clip.fragment.x, 0, Math.max(0, width - clip.fragment.w));
+    const y = clamp(clip.fragment.y, 0, Math.max(0, height - clip.fragment.h));
+    const next = pasteFragment(before.doc, before.thickness, clip.fragment, x, y, mode);
+    if (next.doc === before.doc) {
+      notify(t("Rien à coller : la zone visée est déjà remplie"), true);
+      return;
+    }
+    record(before);
+    show(next.doc);
+    showThickness(next.thickness);
+    setSelection(selectionOfFragment(clip.fragment, x, y));
+    setClip((prev) => (prev ? { ...prev, mode } : prev));
+    notify(
+      mode === "back"
+        ? t("Collé derrière ({n} cases)", { n: fragmentCount(clip.fragment) })
+        : t("Collé devant ({n} cases)", { n: fragmentCount(clip.fragment) })
+    );
+  };
+
+  /** Duplique la sélection : une copie décalée d'une case devient la sélection */
+  const duplicateSelection = () => {
+    if (!selection) return;
+    const before = scene();
+    const fragment = copySelection(before.doc, before.thickness, selection);
+    if (fragmentCount(fragment) === 0) return;
+    // La copie se pose une case plus loin : l'original reste en place
+    const x = clamp(selection.x + 1, 0, before.doc.width - 1);
+    const y = clamp(selection.y + 1, 0, before.doc.height - 1);
+    const pasted = pasteFragment(before.doc, before.thickness, fragment, x, y, "front");
+    if (pasted.doc === before.doc) return;
+    record(before);
+    show(pasted.doc);
+    showThickness(pasted.thickness);
+    setSelection(selectionOfFragment(fragment, x, y));
+    notify(t("Sélection dupliquée"));
+  };
+
   const handleDown = (x: number, y: number, e: React.PointerEvent) => {
     if (strokeRef.current) return;
     const current = docRef.current;
@@ -468,9 +581,19 @@ export default function App() {
       };
       return;
     }
+    // Outil « Par couleur » : un clic sélectionne toutes les cases de cette couleur
+    if (tool === "wand") {
+      selectByColorAt(x, y);
+      return;
+    }
     // Outil « Déplacer » : on glisse une sélection, ou son contenu
     if (tool === "pan") {
-      if (selection && insideRect(selection, x, y)) {
+      // Ctrl (ou Cmd) + clic : sélection par couleur, sans changer d'outil
+      if (e.ctrlKey || e.metaKey) {
+        selectByColorAt(x, y);
+        return;
+      }
+      if (selection && insideSelection(selection, x, y)) {
         strokeRef.current = {
           kind: "move",
           x,
@@ -613,7 +736,7 @@ export default function App() {
     }
     if (s.kind === "marquee") {
       setSelection(
-        rectFromPoints({ x: s.x, y: s.y }, { x, y }, docRef.current.width, docRef.current.height)
+        selectionFromRect({ x: s.x, y: s.y }, { x, y }, docRef.current.width, docRef.current.height)
       );
       return;
     }
@@ -626,6 +749,7 @@ export default function App() {
       const moved = moveSelection(s.before, s.beforeThickness, s.rect, dx, dy);
       show(moved.doc);
       showThickness(moved.thickness);
+      setSelection(shiftSelection(s.rect, dx, dy, s.before.width, s.before.height));
       return;
     }
     if (s.kind === "pick") {
@@ -633,6 +757,7 @@ export default function App() {
       else pickAt(x, y);
       return;
     }
+    if (s.kind === "colorSelect") return;
 
     const { width, height } = s.before;
     const isThickness = s.layer === "thickness";
@@ -670,15 +795,16 @@ export default function App() {
     if (!s || s.kind === "pan" || s.kind === "pick") return;
     // Sélection en cours de tracé : elle reste affichée (ou disparaît si vide)
     if (s.kind === "marquee") return;
+    if (s.kind === "colorSelect") return;
     if (s.kind === "move") {
       if (cancelled) {
         show(s.before);
         showThickness(s.beforeThickness);
+        setSelection(s.rect);
         return;
       }
       if (s.dx === 0 && s.dy === 0) return;
       record({ doc: s.before, thickness: s.beforeThickness });
-      setSelection(shiftRect(s.rect, s.dx, s.dy, s.before.width, s.before.height));
       notify(
         t("Sélection déplacée ({dx}, {dy}) px", {
           dx: `${s.dx > 0 ? "+" : ""}${s.dx}`,
@@ -709,7 +835,7 @@ export default function App() {
     record(before);
     show(moved.doc);
     showThickness(moved.thickness);
-    setSelection(shiftRect(sel, dx, dy, before.doc.width, before.doc.height));
+    setSelection(shiftSelection(sel, dx, dy, before.doc.width, before.doc.height));
   };
 
   /* ---------------- Gestes depuis le fond du workspace ---------------- */
@@ -1130,6 +1256,27 @@ export default function App() {
       if (el instanceof HTMLInputElement && el.type !== "range") return;
       const key = e.key.toLowerCase();
       if (e.ctrlKey || e.metaKey) {
+        // Copier / couper / coller / dupliquer une sélection, et l'historique
+        if (key === "c") {
+          e.preventDefault();
+          copySelectionToClip();
+          return;
+        }
+        if (key === "x") {
+          e.preventDefault();
+          cutSelection();
+          return;
+        }
+        if (key === "v") {
+          e.preventDefault();
+          pasteClip();
+          return;
+        }
+        if (key === "d") {
+          e.preventDefault();
+          duplicateSelection();
+          return;
+        }
         if (key !== "z" && key !== "y") return;
         e.preventDefault();
         if (key === "y" || e.shiftKey) redo();
@@ -1137,13 +1284,17 @@ export default function App() {
         return;
       }
       if (e.altKey) return;
-      if (tool === "pan") {
-        if (e.key === "Escape") {
-          if (!selection) return;
-          e.preventDefault();
-          setSelection(null);
-          return;
-        }
+      if (e.key === "Escape" && selection) {
+        e.preventDefault();
+        setSelection(null);
+        return;
+      }
+      if ((e.key === "Delete" || e.key === "Backspace") && selection) {
+        e.preventDefault();
+        deleteSelection();
+        return;
+      }
+      if (tool === "pan" || tool === "wand") {
         const step = e.shiftKey ? 8 : 1;
         const arrows: Record<string, [number, number]> = {
           ArrowLeft: [-step, 0],
@@ -1378,7 +1529,8 @@ export default function App() {
 
         <main className="flex h-[68vh] shrink-0 flex-col lg:h-auto lg:min-w-0 lg:flex-1 lg:shrink">
           <div className={cn("flex min-h-0 flex-1", mode === "3d" && "flex-col xl:flex-row")}>
-            <div ref={scrollRef} className="dot-grid min-h-0 flex-1 overflow-auto">
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <div ref={scrollRef} className="dot-grid min-h-0 flex-1 overflow-auto">
               <div
                 className={cn(
                   "flex min-h-full w-max min-w-full select-none items-center justify-center p-6",
@@ -1399,7 +1551,7 @@ export default function App() {
                   viewport={viewport}
                   showGrid={showGrid}
                   brush={tool === "fill" || tool === "picker" ? 1 : brush}
-                  showBrush={tool !== "pan"}
+                  showBrush={tool !== "pan" && tool !== "wand"}
                   thickness={mode === "3d" ? thickness : null}
                   highlight={replacePreview?.mask ?? null}
                   selection={selection}
@@ -1410,7 +1562,23 @@ export default function App() {
                   onMove={handleMove}
                   onUp={handleUp}
                 />
+                </div>
               </div>
+
+              <SelectionBar
+                selection={selection}
+                clip={clip}
+                onCopy={copySelectionToClip}
+                onCut={cutSelection}
+                onDuplicate={duplicateSelection}
+                onDelete={deleteSelection}
+                onPaste={() => pasteClip()}
+                onPasteMode={(next) => setClip((prev) => (prev ? { ...prev, mode: next } : prev))}
+                onClear={() => {
+                  if (selection) setSelection(null);
+                  else setClip(null);
+                }}
+              />
             </div>
 
             {mode === "3d" && mesh && (
