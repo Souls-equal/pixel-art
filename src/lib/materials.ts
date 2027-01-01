@@ -18,7 +18,37 @@ export interface Material {
   colors: string[];
   /** Matériau créé par le joueur : il peut être supprimé */
   custom?: boolean;
+  /** Famille de la palette : matériau (bois, fer…) ou couleur classique */
+  group?: PaletteGroup;
 }
+
+/** Deux familles de palettes, affichées séparément dans le panneau */
+export type PaletteGroup = "material" | "color";
+
+/**
+ * Les seize couleurs classiques (teintures de Bloxd/Minecraft), chacune en
+ * cinq tons du plus sombre au plus clair : ombre, ombre douce, teinture,
+ * lumière, haute lumière. Elles se déclinent et s'éclaircissent comme les
+ * matériaux — repasser la même couleur éclaircit la zone d'un cran.
+ */
+export const CLASSIC_COLORS: Material[] = [
+  { id: "color-white", name: "Blanc", group: "color", colors: ["#5b5d5d", "#8f9291", "#c4c7c6", "#e5e7e6", "#f9fffe"] },
+  { id: "color-orange", name: "Orange", group: "color", colors: ["#5f310b", "#a45413", "#f9801d", "#fba661", "#fcc699"] },
+  { id: "color-magenta", name: "Magenta", group: "color", colors: ["#4c1e48", "#83337d", "#c74ebd", "#d883d1", "#e6afe1"] },
+  { id: "color-light_blue", name: "Bleu clair", group: "color", colors: ["#164453", "#267690", "#3ab3da", "#75cae5", "#a6ddee"] },
+  { id: "color-yellow", name: "Jaune", group: "color", colors: ["#615217", "#a88f28", "#fed83d", "#fee477", "#ffeda8"] },
+  { id: "color-lime", name: "Lime", group: "color", colors: ["#314c0c", "#548314", "#80c71f", "#a6d862", "#c6e69a"] },
+  { id: "color-pink", name: "Rose", group: "color", colors: ["#5c3541", "#a05c70", "#f38baa", "#f7aec4", "#facbd9"] },
+  { id: "color-gray", name: "Gris", group: "color", colors: ["#1b1e1f", "#2f3436", "#474f52", "#7e8486", "#acb0b1"] },
+  { id: "color-light_gray", name: "Gris clair", group: "color", colors: ["#3c3c39", "#686864", "#9d9d97", "#babab6", "#d3d3d0"] },
+  { id: "color-cyan", name: "Cyan", group: "color", colors: ["#083b3b", "#0f6767", "#169c9c", "#5cbaba", "#96d2d2"] },
+  { id: "color-purple", name: "Violet", group: "color", colors: ["#341346", "#5a2179", "#8932b8", "#ac70cd", "#caa3df"] },
+  { id: "color-blue", name: "Bleu", group: "color", colors: ["#171a41", "#282d70", "#3c44aa", "#767cc4", "#a7abd9"] },
+  { id: "color-brown", name: "Marron", group: "color", colors: ["#322013", "#563721", "#835432", "#a88770", "#c7b2a3"] },
+  { id: "color-green", name: "Vert", group: "color", colors: ["#242f08", "#3e520f", "#5e7c16", "#8ea35c", "#b7c496"] },
+  { id: "color-red", name: "Rouge", group: "color", colors: ["#43110e", "#741e19", "#b02e26", "#c86d67", "#dba19d"] },
+  { id: "color-black", name: "Noir", group: "color", colors: ["#08080a", "#111114", "#1d1d21", "#616164", "#99999b"] },
+];
 
 /**
  * Les six matériaux livrés avec l'app, chacun en cinq tons : l'ombre la plus
@@ -29,37 +59,50 @@ export const DEFAULT_MATERIALS: Material[] = [
   {
     id: "wood",
     name: "Bois",
+    group: "material",
     colors: ["#2f1b0c", "#5c3a1e", "#8b5a2b", "#b9814a", "#e0b183"],
   },
   {
     id: "stone",
     name: "Pierre",
+    group: "material",
     colors: ["#26262b", "#45454d", "#6b6b74", "#93939d", "#c2c2ca"],
   },
   {
     id: "iron",
     name: "Fer",
+    group: "material",
     colors: ["#55617a", "#7c89a3", "#a3b0c7", "#cbd5e4", "#f0f5fc"],
   },
   {
     id: "gold",
     name: "Or",
+    group: "material",
     colors: ["#3a2a05", "#7a5a10", "#b8860b", "#e5b93c", "#f8e789"],
   },
   {
     id: "diamond",
     name: "Diamant",
+    group: "material",
     colors: ["#0b3a4a", "#1c6d86", "#3fa7c0", "#8fd8e8", "#e8fcff"],
   },
   {
     id: "moonstone",
     name: "Pierre de lune",
+    group: "material",
     colors: ["#5b4650", "#9a7a88", "#d3b3bf", "#f4dfe4", "#fff7f9"],
   },
 ];
 
-/** Matériau livré avec l'app (pour « Rétablir ») */
-export const materialById = (id: MaterialId) => DEFAULT_MATERIALS.find((m) => m.id === id);
+/** Toutes les palettes livrées : les six matériaux puis les couleurs classiques */
+export const BUILTIN_PALETTES: Material[] = [...DEFAULT_MATERIALS, ...CLASSIC_COLORS];
+
+/** Palette livrée avec l'app (pour « Rétablir ») */
+export const materialById = (id: MaterialId) => BUILTIN_PALETTES.find((m) => m.id === id);
+
+/** Copie neuve des palettes livrées */
+export const defaultMaterials = (): Material[] =>
+  BUILTIN_PALETTES.map((m) => ({ ...m, colors: [...m.colors] }));
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 export const isHex = (value: unknown): value is string => typeof value === "string" && HEX.test(value);
@@ -80,6 +123,7 @@ export function normalizeMaterials(value: unknown): Material[] | null {
       name: raw.name.trim().slice(0, 24),
       colors: raw.colors.map((c) => String(c).toLowerCase()),
       custom: raw.custom === true,
+      group: raw.group === "color" ? "color" : "material",
     });
   }
   return list.length > 0 ? list : null;
@@ -94,6 +138,7 @@ export function newMaterial(existing: Material[]): Material {
     name: `Matériau ${n}`,
     colors: ["#2b2b31", "#4a4a52", "#6b6b74", "#9a9aa4", "#d6d6de"],
     custom: true,
+    group: "material",
   };
 }
 

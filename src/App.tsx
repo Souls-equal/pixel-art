@@ -102,8 +102,8 @@ import {
   type Selection,
 } from "./lib/selection";
 import {
-  DEFAULT_MATERIALS,
   appliedMaterials,
+  defaultMaterials,
   countMask,
   materialById,
   recolorFragment,
@@ -620,8 +620,8 @@ export default function App() {
   };
 
   const resetMaterials = () => {
-    setMaterials(DEFAULT_MATERIALS.map((m) => ({ ...m, colors: [...m.colors] })));
-    notify(t("Les six matériaux d'origine sont rétablis"));
+    setMaterials(defaultMaterials());
+    notify(t("Les palettes d'origine sont rétablies"));
   };
 
   /**

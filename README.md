@@ -138,18 +138,28 @@ l'app le signale. Le panneau montre l'info : les matériaux déjà présents dan
 sélection passent en **ambre** avec une icône soleil et un rappel sous la grille.
 Changer de matériau repart de la conversion normale (pas d'éclaircissement).
 
-**Palettes modifiables** : les six listes de tons appartiennent au joueur. Le
-crayon à droite d'un matériau ouvre un éditeur — nom libre (24 caractères) et
+**Couleurs classiques** : sous les six matériaux, un bloc dépliable **Couleurs
+classiques (16)** propose les teintures du pack, chacune en cinq tons du sombre
+au clair — `Blanc`, `Orange`, `Magenta`, `Bleu clair`, `Jaune`, `Lime`, `Rose`,
+`Gris`, `Gris clair`, `Cyan`, `Violet`, `Bleu`, `Marron`, `Vert`, `Rouge`,
+`Noir`. Elles se déclinent, se repassent (et s'éclaircissent) exactement comme
+les matériaux, et se mélangent à eux : un dessin en bois vire au rouge, puis au
+rouge plus clair, sans changer d'outil. Un clic sur le titre replie la grille.
+
+**Palettes modifiables** : les vingt-deux listes de tons appartiennent au joueur.
+Le crayon à droite d'une palette ouvre un éditeur — nom libre (24 caractères) et
 cinq teintes (pipette, code hexadécimal ou roue) — puis « Enregistrer » : les
 variantes suivantes, y compris celles déjà en cours de placement, utilisent la
 nouvelle palette. « Nouveau matériau » ajoute une liste de plus (nom et teintes
-libres, pastille avec une étoile) ; « Supprimer » ne s'applique qu'aux listes
-créées, tandis que « Rétablir » rend à un matériau d'origine ses tons du pack.
-« Rétablir tout » réinstalle les six listes par défaut. Tout est gardé d'une
-session à l'autre dans le navigateur (`pixel-studio-materials`), sans toucher
-aux dessins. Le **Fer** est proposé très clair — acier bleuté du `#55617a` au
-`#f0f5fc`, plus lumineux que la pierre ton par ton — pour rester lisible sur les
-manches et les lames claires du pack.
+libres, pastille avec une étoile) ; « Supprimer » s'applique aux listes créées et
+aux couleurs classiques, tandis que « Rétablir » rend à une palette livrée ses
+tons d'origine. « Rétablir tout » réinstalle les vingt-deux listes par défaut.
+Tout est gardé d'une session à l'autre dans le navigateur
+(`pixel-studio-materials`), sans toucher aux dessins ; une palette supprimée ne
+revient pas au rechargement, et un enregistrement d'avant les couleurs
+classiques les reçoit une fois. Le **Fer** est proposé très clair — acier bleuté
+du `#55617a` au `#f0f5fc`, plus lumineux que la pierre ton par ton — pour rester
+lisible sur les manches et les lames claires du pack.
 
 Les couleurs sont réécrites **par niveau d'ombre** : le ton le plus sombre de la
 sélection prend l'ombre du matériau, le plus clair prend sa lumière, et les tons
