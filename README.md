@@ -38,7 +38,8 @@ anglais, alors que `"Annuler"` seul donne « Cancel »).
 
 ## Deux modes
 
-**Pixel art** (2D) : dessin, calques de couleur, import d'image, export PNG.
+**Pixel art** (2D) : dessin, calques de couleur, import d'image — les
+téléchargements (PNG, `.glb`, pack `.zip`) se font depuis **Mes créations**.
 
 ### Outils 2D
 
@@ -139,24 +140,19 @@ en volume (pack de textures, items Minecraft, props…).
    cran. Le pommeau et la garde, plus larges que la poignée, deviennent donc plus
    épais d'eux-mêmes. Le réglage « relief maximum » borne la hauteur, et le
    crayon d'épaisseur reste là pour corriger à la main.
-4. **Exporter** en `.glb` (glTF binaire) : un bloc par pixel extrudé, **un seul
-   matériau**, 1 px = 1 unité, centré sur l'origine — ou en **pack de textures
-   `.zip`** depuis la galerie (voir « Noms de fichiers du pack »).
+4. **Télécharger** : plus rien ne s'exporte depuis l'éditeur — le `.glb`
+   (glTF binaire, un bloc par pixel extrudé, **un seul matériau**, 1 px = 1
+   unité, centré sur l'origine), le PNG et le **pack de textures `.zip`**
+   partent de **Mes créations**, une fois le dessin enregistré.
 
 ### Un seul matériau (limite de 8)
 
 Beaucoup de moteurs refusent les modèles à plus de 8 matériaux — un export
 « une couleur par matériau » en compte un par teinte (200 et plus sur un pixel
-art détaillé). L'export n'en produit donc plus qu'un, avec deux variantes de
-couleurs, au choix dans le panneau :
-
-- **Texture** : une palette PNG est intégrée dans le `.glb` (filtrage au plus
-  proche) et chaque face pointe une case — aucune couleur interpolée, aucun
-  fichier annexe ;
-- **Par sommet** : les couleurs sont portées par les sommets (`COLOR_0`), sans
-  image.
-
-Les deux tiennent en 1 matériau, 1 maillage, 1 primitive. Un dessin sans volume
+art détaillé). L'export n'en produit donc plus qu'un : une **palette PNG est
+intégrée dans le `.glb`** (filtrage au plus proche) et chaque face pointe une
+case — aucune couleur interpolée, aucun fichier annexe. Le modèle tient en
+1 matériau, 1 maillage, 1 primitive. Un dessin sans volume
 est bombé automatiquement à l'export pour ne jamais produire un modèle vide.
 
 ![Relief automatique des neuf épées](docs/relief-3d.png)
@@ -199,8 +195,9 @@ et sa date.
 - Le bouton d'enregistrement du dialogue devient « Enregistrer comme nouvelle
   création » pendant une modification : il crée une entrée séparée et détache la
   copie.
-- **PNG** et **.glb** téléchargent directement depuis la galerie, sous le nom de
-  fichier de la création (voir ci-dessous) ; un dessin sans volume est bombé
+- **PNG** et **.glb** téléchargent depuis la galerie — **seul endroit d'où
+  l'on télécharge** —, sous le nom de fichier de la création (voir ci-dessous) ;
+  le PNG est toujours **à fond transparent**, et un dessin sans volume est bombé
   automatiquement pour l'export `.glb`.
 - **Suppr.** efface définitivement (avec confirmation).
 

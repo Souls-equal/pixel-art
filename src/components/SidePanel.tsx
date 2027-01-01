@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, ImagePlus, Plus, X } from "lucide-react";
+import { ImagePlus, Plus, X } from "lucide-react";
 import {
   PALETTES,
   TEMPLATES,
@@ -12,7 +12,7 @@ import {
 import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
 import ZoneSizeForm from "./ZoneSizeForm";
-import { ColorWell, Section, Toggle, buttonClass, inputClass } from "./ui";
+import { ColorWell, Section, buttonClass, inputClass } from "./ui";
 
 function Swatch({
   value,
@@ -98,17 +98,11 @@ interface SidePanelProps {
   onRemoveCustomColor: (c: string) => void;
   onChooseImage: () => void;
   onLoadTemplate: (t: ArtTemplate) => void;
-  fileName: string;
-  onFileNameChange: (s: string) => void;
-  /** null = fond transparent */
-  exportBg: string | null;
-  onExportBgChange: (c: string | null) => void;
-  onDownload: () => void;
 }
 
 export default function SidePanel(props: SidePanelProps) {
   const { t } = useI18n();
-  const { width, height, color, onColorChange, recentColors, customColors, exportBg } = props;
+  const { width, height, color, onColorChange, recentColors, customColors } = props;
   const [paletteName, setPaletteName] = useState(PALETTES[0].name);
   const [hexInput, setHexInput] = useState(color);
   useEffect(() => setHexInput(color), [color]);
@@ -223,45 +217,6 @@ export default function SidePanel(props: SidePanelProps) {
         </div>
       </Section>
 
-      <Section title={t("Exporter en PNG")}>
-        <label className="block text-xs text-zinc-300">
-          {t("Nom du fichier")}
-          <span className="mt-1 flex items-center gap-2">
-            <input
-              type="text"
-              value={props.fileName}
-              onChange={(e) => props.onFileNameChange(e.target.value)}
-              placeholder="pixel-art"
-              className={inputClass}
-            />
-            <span className="text-sm text-zinc-400">.png</span>
-          </span>
-        </label>
-
-        <div className="mt-4 flex h-9 items-center gap-3">
-          <Toggle
-            label={t("Fond transparent")}
-            checked={exportBg === null}
-            onChange={(v) => props.onExportBgChange(v ? null : "#ffffff")}
-          />
-          {exportBg !== null && (
-            <ColorWell
-              label={t("Couleur du fond")}
-              value={exportBg}
-              onChange={props.onExportBgChange}
-            />
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={props.onDownload}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 py-3 text-sm font-bold text-zinc-950 transition-colors hover:bg-lime-300"
-        >
-          <Download className="h-5 w-5" strokeWidth={2.4} />
-          {t("Télécharger en {w} × {h} px", { w: width, h: height })}
-        </button>
-      </Section>
     </div>
   );
 }
