@@ -291,7 +291,7 @@ export default function ModelPreview({ mesh, className }: Props) {
 
       {mesh.stats.boxes === 0 && !failed && (
         <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-zinc-400">
-          {t("Peignez une épaisseur sur les pixels colorés pour voir le volume apparaître.")}
+          {t("Aucun volume : peignez une épaisseur sur les pixels colorés. Un modèle à 0 px n'a pas de .glb (la texture suffit).")}
         </p>
       )}
 

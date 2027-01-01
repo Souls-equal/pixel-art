@@ -18,12 +18,11 @@ import {
   X,
 } from "lucide-react";
 import { exportPng, type Snapshot } from "../lib/art";
-import { autoThickness } from "../lib/relief";
 import { buildPack, packSources } from "../lib/pack";
 import { loadPackModels, savePackModels } from "../lib/storage";
 import type { BloxdItem, BloxdVariant } from "../lib/bloxdItems";
 import ItemPicker from "./ItemPicker";
-import { buildModel, encodeGlb, type Thickness } from "../lib/model3d";
+import { buildModel, encodeGlb, normalizeThickness, type Thickness } from "../lib/model3d";
 import {
   artworkFrom,
   deleteArtwork,
@@ -419,10 +418,12 @@ export default function LibraryDialog({
   };
 
   const downloadGlb = (art: Artwork) => {
-    const map =
-      art.thickness && art.thickness.some((t) => t > 0)
-        ? art.thickness
-        : autoThickness(art, { max: 5 });
+    // L'épaisseur est prise telle quelle : un modèle à 0 px reste plat
+    const map = normalizeThickness(art.thickness, art.width, art.height);
+    if (!map.some((t) => t > 0)) {
+      notify(t("Modèle entièrement à 0 px : aucun volume, donc pas de .glb"), true);
+      return;
+    }
     const mesh = buildModel(art, map, { cull: true });
     if (mesh.stats.boxes === 0) {
       notify(t("Modèle vide : aucun pixel coloré"), true);
@@ -460,9 +461,25 @@ export default function LibraryDialog({
       });
       saveBlob(report.blob, `${fileSafeName(packName, "pixel-studio-pack")}.zip`);
 
-      // Ce qui n'a pas de modèle : trop lourd pour Bloxd, vide ou trop dense
-      const loose = report.heavy + report.skipped;
+      // Ce qui n'a pas de modèle : sans nom, plat, trop lourd ou trop dense
+      const loose = report.unnamed + report.flat + report.heavy + report.skipped;
       const notes: string[] = [];
+      if (report.unnamed > 0) {
+        notes.push(
+          t("({n} création{s} sans nom ignorée{s} : ni texture ni modèle à nommer)", {
+            n: report.unnamed,
+            s: report.unnamed > 1 ? "s" : "",
+          })
+        );
+      }
+      if (report.flat > 0) {
+        notes.push(
+          t("({n} modèle{s} entièrement à 0 px laissé{s} à Bloxd : sans volume)", {
+            n: report.flat,
+            s: report.flat > 1 ? "s" : "",
+          })
+        );
+      }
       if (report.heavy > 0) {
         notes.push(
           t("({n} modèle{s} de plus de 4 Mio laissé{s} à Bloxd : le jeu les refuse)", {
