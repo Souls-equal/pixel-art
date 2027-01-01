@@ -140,7 +140,8 @@ en volume (pack de textures, items Minecraft, props…).
    épais d'eux-mêmes. Le réglage « relief maximum » borne la hauteur, et le
    crayon d'épaisseur reste là pour corriger à la main.
 4. **Exporter** en `.glb` (glTF binaire) : un bloc par pixel extrudé, **un seul
-   matériau**, 1 px = 1 unité, centré sur l'origine.
+   matériau**, 1 px = 1 unité, centré sur l'origine — ou en **pack de textures
+   `.zip`** (voir plus bas).
 
 ### Un seul matériau (limite de 8)
 
@@ -165,6 +166,36 @@ est bombé automatiquement à l'export pour ne jamais produire un modèle vide.
 L'aperçu 3D se tourne à la souris (glisser), se zoome à la molette et se recentre
 au double-clic. L'épaisseur est enregistrée avec le dessin et suit l'historique
 (Annuler / Rétablir).
+
+### Pack de textures et de modèles (.zip)
+
+Le panneau 3D porte **trois noms**, indépendants les uns des autres :
+
+- **Nom du modèle** → `<pack>/models/<nom>.glb` ;
+- **Nom de la texture** → `<pack>/textures/<nom>.png` ;
+- **Nom du pack** → le dossier racine de l'archive.
+
+Le bouton **« Pack textures + modèles (.zip) »** réunit **toutes les créations de
+la galerie** dans une seule archive, avec la structure attendue par un pack de
+textures (dossier `default` de [`Bloxdy/texture-packs`](https://github.com/Bloxdy/texture-packs)) :
+
+```
+<pack>/
+  textures/<nom>.png    ← le pixel art à plat, 1 case = 1 pixel
+  models/<nom>.glb      ← le modèle extrudé, 1 seul matériau
+```
+
+Le dessin en cours d'édition part avec les noms saisis ci-dessus ; les autres
+créations gardent le nom de leur création (`fileSafeName` nettoie les caractères
+interdits, les espaces restent autorisés : `Air Walk.png`). Deux créations qui
+tomberaient sur le même fichier reçoivent un suffixe `-2`, `-3`… Un dessin sans
+volume est bombé automatiquement ; une création trop dense pour `MAX_BOXES`
+(20 000 blocs) part **en texture seule** — le récapitulatif annonce le nombre de
+textures, de modèles et de créations sans modèle.
+
+L'archive est écrite sans compression (ZIP « stored », CRC-32 vérifié) : les PNG
+et les GLB sont déjà compressés, et l'app reste sans dépendance. Les `skyBoxes`
+et les CSS d'un pack ne sont pas générés.
 
 ## Galerie des créations
 
