@@ -355,4 +355,6 @@ export const EN: Record<string, string> = {
   ". Netteté « Bloc » appliquée : chaque pixel vient d'un carré plein.": ". “Block” sharpness applied: each pixel comes from a full square.",
   "Peignez une épaisseur sur les pixels colorés pour voir le volume apparaître.": "Paint a thickness on the coloured pixels to see the volume appear.",
   "L'aperçu 3D n'est pas disponible dans ce navigateur — l'export .glb reste possible.": "The 3D preview isn't available in this browser — exporting the .glb still works.",
+  "Sélection déplacée ({dx}, {dy}) px": "Selection moved ({dx}, {dy}) px",
+  "Déplacer (H) — glissez sur la toile pour sélectionner une zone, puis glissez l'intérieur de la sélection pour la déplacer avec son contenu. Ce qui sort de la toile est perdu. Flèches : 1 px, Maj + flèches : 8 px, Ctrl+Z annule. Clic du milieu : déplacer la vue.": "Move (H) — drag on the canvas to select an area, then drag inside the selection to move it with its content. Whatever leaves the canvas is lost. Arrows: 1 px, Shift + arrows: 8 px, Ctrl+Z undoes. Middle click: pan the view.",
 };

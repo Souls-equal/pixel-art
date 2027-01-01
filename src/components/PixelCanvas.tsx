@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { drawPixels, type Snapshot } from "../lib/art";
+import { insideRect, type SelectionRect } from "../lib/selection";
 import type { Thickness } from "../lib/model3d";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
@@ -14,11 +15,14 @@ interface PixelCanvasProps {
   viewport: { w: number; h: number };
   showGrid: boolean;
   brush: number;
-  pan: boolean;
+  /** Cercle du pinceau sous le curseur (masqué par l'outil Déplacer) */
+  showBrush?: boolean;
   /** Couche d'épaisseur (mode 3D) : les pixels plats sont assombris */
   thickness?: Thickness | null;
   /** Cases à mettre en évidence (aperçu de l'outil Remplacer) */
   highlight?: Uint8Array | null;
+  /** Zone sélectionnée avec l'outil Déplacer */
+  selection?: SelectionRect | null;
   /** Bulle affichée à côté du curseur */
   note?: string | null;
   /** Curseur imposé par l'extérieur (toile survolée depuis le fond du workspace) */
@@ -45,9 +49,10 @@ export default function PixelCanvas({
   viewport,
   showGrid,
   brush,
-  pan,
+  showBrush = true,
   thickness,
   highlight = null,
+  selection = null,
   note = null,
   hoverCell = null,
   onHover,
@@ -156,7 +161,9 @@ export default function PixelCanvas({
         className={cn(
           "absolute inset-0 h-full w-full touch-none select-none",
           zoom >= 1 && "pixelated",
-          pan ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"
+          selection && insideHover && insideRect(selection, insideHover.x, insideHover.y)
+            ? "cursor-move"
+            : "cursor-crosshair"
         )}
         onPointerDown={(e) => {
           if (e.button === 1) e.preventDefault();
@@ -242,7 +249,23 @@ export default function PixelCanvas({
         </>
       )}
 
-      {hover && !pan && zoom * brush >= 4 && (
+      {selection && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute"
+          style={{
+            left: selection.x * zoom,
+            top: selection.y * zoom,
+            width: selection.w * zoom,
+            height: selection.h * zoom,
+          }}
+        >
+          <div className="absolute inset-0 border-2 border-lime-400" />
+          <div className="absolute inset-0 border border-dashed border-zinc-950/80" />
+        </div>
+      )}
+
+      {hover && showBrush && zoom * brush >= 4 && (
         <div
           className="pointer-events-none absolute border border-zinc-950 outline outline-white"
           style={{

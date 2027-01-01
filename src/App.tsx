@@ -88,6 +88,13 @@ import {
   type SavedDrawing,
 } from "./lib/storage";
 import { useI18n } from "./lib/i18n";
+import {
+  insideRect,
+  moveSelection,
+  rectFromPoints,
+  shiftRect,
+  type SelectionRect,
+} from "./lib/selection";
 import { cn } from "./utils/cn";
 
 const FIRST_DRAWING: Snapshot = {
@@ -149,14 +156,18 @@ interface History {
 const MAX_STEPS = 80;
 const MAX_HISTORY_PIXELS = 50_000_000;
 
-/** Oublie les étapes les plus anciennes quand l'historique devient trop lourd */
+/**
+ * Oublie les étapes les plus anciennes quand l'historique devient trop lourd :
+ * on garde les MAX_STEPS dernières, dans la limite de MAX_HISTORY_PIXELS cases
+ * au total, en repartant de la plus récente.
+ */
 function trimHistory(past: Scene[]): Scene[] {
   let total = 0;
-  let from = past.length;
-  while (from > 0 && past.length - from > MAX_STEPS) {
-    total += past[from - 1].doc.pixels.length;
-    if (total > MAX_HISTORY_PIXELS) break;
-    from--;
+  let from = past.length; // index de la première étape conservée
+  for (let i = past.length - 1; i >= 0; i--) {
+    total += past[i].doc.pixels.length;
+    if (past.length - i > MAX_STEPS || total > MAX_HISTORY_PIXELS) break;
+    from = i;
   }
   return past.slice(from);
 }
@@ -168,7 +179,23 @@ type EditorMode = "2d" | "3d";
 /* ---------------- Gestes ---------------- */
 
 type Stroke =
+  /** Clic du milieu : on fait glisser la vue dans l'espace de travail */
   | { kind: "pan"; x: number; y: number; left: number; top: number }
+  /** Outil « Déplacer » : tracé d'une nouvelle sélection */
+  | { kind: "marquee"; x: number; y: number }
+  /** Outil « Déplacer » : déplacement du contenu de la sélection */
+  | {
+      kind: "move";
+      x: number;
+      y: number;
+      startX: number;
+      startY: number;
+      dx: number;
+      dy: number;
+      rect: SelectionRect;
+      before: Snapshot;
+      beforeThickness: Thickness;
+    }
   | { kind: "pick"; layer: Layer }
   | {
       kind: "free";
@@ -260,6 +287,8 @@ export default function App() {
   const [outlineThickness, setOutlineThickness] = useState(1);
   const [outlineInside, setOutlineInside] = useState(false);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
+  /** Zone sélectionnée avec l'outil « Déplacer » (cases de la toile) */
+  const [selection, setSelection] = useState<SelectionRect | null>(null);
   /** Curseur du pinceau quand la souris est sur le fond du workspace */
   const [padCell, setPadCell] = useState<{ x: number; y: number } | null>(null);
   /** Identifiant du pointeur qui a commencé son geste sur le fond du workspace */
@@ -388,6 +417,7 @@ export default function App() {
   const undo = () => {
     const last = history.past[history.past.length - 1];
     if (!last || strokeRef.current) return;
+    setSelection(null);
     setHistory({ past: history.past.slice(0, -1), future: [...history.future, scene()] });
     show(last.doc);
     showThickness(last.thickness);
@@ -396,6 +426,7 @@ export default function App() {
   const redo = () => {
     const next = history.future[history.future.length - 1];
     if (!next || strokeRef.current) return;
+    setSelection(null);
     setHistory({ past: [...history.past, scene()], future: history.future.slice(0, -1) });
     show(next.doc);
     showThickness(next.thickness);
@@ -425,7 +456,8 @@ export default function App() {
     const current = docRef.current;
     const layer: Layer = mode === "3d" ? "thickness" : "color";
 
-    if (tool === "pan" || e.button === 1) {
+    // Clic du milieu : on déplace la vue, quel que soit l'outil choisi
+    if (e.button === 1) {
       const s = scrollRef.current!;
       strokeRef.current = {
         kind: "pan",
@@ -434,6 +466,27 @@ export default function App() {
         left: s.scrollLeft,
         top: s.scrollTop,
       };
+      return;
+    }
+    // Outil « Déplacer » : on glisse une sélection, ou son contenu
+    if (tool === "pan") {
+      if (selection && insideRect(selection, x, y)) {
+        strokeRef.current = {
+          kind: "move",
+          x,
+          y,
+          startX: x,
+          startY: y,
+          dx: 0,
+          dy: 0,
+          rect: selection,
+          before: current,
+          beforeThickness: thicknessRef.current,
+        };
+      } else {
+        strokeRef.current = { kind: "marquee", x, y };
+        setSelection(null);
+      }
       return;
     }
     if (tool === "outline") {
@@ -558,6 +611,23 @@ export default function App() {
       scrollRef.current!.scrollTop = s.top - (e.clientY - s.y);
       return;
     }
+    if (s.kind === "marquee") {
+      setSelection(
+        rectFromPoints({ x: s.x, y: s.y }, { x, y }, docRef.current.width, docRef.current.height)
+      );
+      return;
+    }
+    if (s.kind === "move") {
+      const dx = x - s.startX;
+      const dy = y - s.startY;
+      if (dx === s.dx && dy === s.dy) return;
+      s.dx = dx;
+      s.dy = dy;
+      const moved = moveSelection(s.before, s.beforeThickness, s.rect, dx, dy);
+      show(moved.doc);
+      showThickness(moved.thickness);
+      return;
+    }
     if (s.kind === "pick") {
       if (s.layer === "thickness") pickThicknessAt(x, y);
       else pickAt(x, y);
@@ -598,6 +668,25 @@ export default function App() {
     const s = strokeRef.current;
     strokeRef.current = null;
     if (!s || s.kind === "pan" || s.kind === "pick") return;
+    // Sélection en cours de tracé : elle reste affichée (ou disparaît si vide)
+    if (s.kind === "marquee") return;
+    if (s.kind === "move") {
+      if (cancelled) {
+        show(s.before);
+        showThickness(s.beforeThickness);
+        return;
+      }
+      if (s.dx === 0 && s.dy === 0) return;
+      record({ doc: s.before, thickness: s.beforeThickness });
+      setSelection(shiftRect(s.rect, s.dx, s.dy, s.before.width, s.before.height));
+      notify(
+        t("Sélection déplacée ({dx}, {dy}) px", {
+          dx: `${s.dx > 0 ? "+" : ""}${s.dx}`,
+          dy: `${s.dy > 0 ? "+" : ""}${s.dy}`,
+        })
+      );
+      return;
+    }
     if (s.layer === "thickness") {
       if (cancelled) showThickness(s.beforeThickness);
       else if (!sameThickness(s.beforeThickness, thicknessRef.current)) {
@@ -609,6 +698,18 @@ export default function App() {
     else if (!samePixels(s.before.pixels, docRef.current.pixels)) {
       record({ doc: s.before, thickness: s.beforeThickness });
     }
+  };
+
+  /** Flèches du clavier : décale le contenu de la sélection d'une case (une étape d'historique) */
+  const nudgeSelection = (dx: number, dy: number) => {
+    const sel = selection;
+    if (!sel || strokeRef.current) return;
+    const before = scene();
+    const moved = moveSelection(before.doc, before.thickness, sel, dx, dy);
+    record(before);
+    show(moved.doc);
+    showThickness(moved.thickness);
+    setSelection(shiftRect(sel, dx, dy, before.doc.width, before.doc.height));
   };
 
   /* ---------------- Gestes depuis le fond du workspace ---------------- */
@@ -681,6 +782,7 @@ export default function App() {
   const resizeZone = (width: number, height: number, resizeMode: ResizeMode) => {
     const current = docRef.current;
     if (current.width === width && current.height === height) return;
+    setSelection(null);
     commitScene(
       resizeSnapshot(current, width, height, resizeMode),
       resizeThickness(
@@ -696,6 +798,7 @@ export default function App() {
   };
 
   const clearCanvas = () => {
+    setSelection(null);
     const { width, height, pixels } = docRef.current;
     if (pixels.every((p) => p === 0) && !thicknessRef.current.some((t) => t > 0)) return;
     commitScene({ width, height, pixels: new Uint32Array(width * height) }, emptyThickness(width, height));
@@ -720,6 +823,7 @@ export default function App() {
   );
 
   const applyImport = (next: Snapshot) => {
+    setSelection(null);
     commitScene(next, emptyThickness(next.width, next.height));
     setImportSource(null);
     notify(t("Image importée dans une zone de {w} × {h} px", { w: next.width, h: next.height }));
@@ -779,6 +883,7 @@ export default function App() {
 
   /** Miroir ou quart de tour sur tout le dessin — relief compris */
   const transformAll = (op: TransformOp) => {
+    setSelection(null);
     const doc = docRef.current;
     const next = transformScene(doc, thicknessRef.current, op);
     commitScene(next.doc, next.thickness);
@@ -799,6 +904,7 @@ export default function App() {
 
   /** Charge une création dans l'éditeur : pixel art + épaisseurs, avec retour possible */
   const loadArtwork = (art: Artwork) => {
+    setSelection(null);
     // Une modification en cours est enregistrée avant de changer de dessin
     commitEditing();
     record(scene());
@@ -1031,6 +1137,27 @@ export default function App() {
         return;
       }
       if (e.altKey) return;
+      if (tool === "pan") {
+        if (e.key === "Escape") {
+          if (!selection) return;
+          e.preventDefault();
+          setSelection(null);
+          return;
+        }
+        const step = e.shiftKey ? 8 : 1;
+        const arrows: Record<string, [number, number]> = {
+          ArrowLeft: [-step, 0],
+          ArrowRight: [step, 0],
+          ArrowUp: [0, -step],
+          ArrowDown: [0, step],
+        };
+        const delta = arrows[e.key];
+        if (delta && selection) {
+          e.preventDefault();
+          nudgeSelection(delta[0], delta[1]);
+          return;
+        }
+      }
       if (mode === "3d" && e.shiftKey && (key === "c" || key === "v")) {
         e.preventDefault();
         if (key === "c") copyRelief();
@@ -1226,7 +1353,10 @@ export default function App() {
         <aside className="shrink-0 border-b border-zinc-800 bg-zinc-900 lg:overflow-y-auto lg:border-b-0 lg:border-r">
           <Toolbar
             tool={tool}
-            onToolChange={setTool}
+            onToolChange={(next) => {
+              setTool(next);
+              setSelection(null);
+            }}
             shapeFilled={shapeFilled}
             onToggleShapeFilled={() => setShapeFilled((v) => !v)}
             mirror={mirror}
@@ -1252,7 +1382,7 @@ export default function App() {
               <div
                 className={cn(
                   "flex min-h-full w-max min-w-full select-none items-center justify-center p-6",
-                  tool === "pan" ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"
+                  "cursor-crosshair"
                 )}
                 onPointerDown={handlePadDown}
                 onPointerMove={handlePadMove}
@@ -1269,9 +1399,10 @@ export default function App() {
                   viewport={viewport}
                   showGrid={showGrid}
                   brush={tool === "fill" || tool === "picker" ? 1 : brush}
-                  pan={tool === "pan"}
+                  showBrush={tool !== "pan"}
                   thickness={mode === "3d" ? thickness : null}
                   highlight={replacePreview?.mask ?? null}
+                  selection={selection}
                   note={replaceNote}
                   hoverCell={padCell}
                   onHover={handleHover}
