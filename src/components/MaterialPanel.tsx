@@ -8,6 +8,7 @@ import {
   Plus,
   RotateCcw,
   ShieldCheck,
+  Sun,
   Trash2,
   X,
 } from "lucide-react";
@@ -37,6 +38,8 @@ export interface MaterialVariantsProps {
   protectedCount: number;
   onProtectSelection: () => void;
   onClearProtect: () => void;
+  /** Matériaux déjà appliqués à la sélection : un nouveau clic l'éclaircit */
+  lighterIds: Set<string>;
 }
 
 /**
@@ -68,6 +71,7 @@ export default function MaterialPanel({
   protectedCount,
   onProtectSelection,
   onClearProtect,
+  lighterIds,
 }: MaterialVariantsProps) {
   const { t } = useI18n();
   /** Matériau en cours d'édition (nom + tons) */
@@ -87,26 +91,49 @@ export default function MaterialPanel({
     <>
       <Section title={t("Variantes de matériau")}>
         <div className="grid grid-cols-2 gap-1.5">
-          {materials.map((material) => (
-            <div key={material.id} className="relative">
-              <button
-                type="button"
-                disabled={!ready}
-                onClick={() => onCreate(material)}
-                title={
-                  ready
-                    ? t("Copier la sélection aux couleurs : {material}", { material: t(material.name) })
-                    : t("Sélectionnez d'abord une zone à décliner")
-                }
-                className={cn(
-                  "group flex w-full flex-col gap-1 rounded-lg border border-zinc-700 bg-zinc-800/60 py-1.5 pl-2 pr-6 text-left text-xs text-zinc-200 transition-colors",
-                  "hover:border-lime-400/60 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-zinc-700 disabled:hover:bg-zinc-800/60"
-                )}
-              >
-                <span className="flex items-center gap-1.5 font-semibold">
-                  <Palette className="h-3 w-3 shrink-0 text-lime-400" />
-                  <span className="truncate">{t(material.name)}</span>
-                </span>
+          {materials.map((material) => {
+            /** Déjà dans ce matériau : un nouveau passage éclaircit la zone */
+            const lighter = ready && lighterIds.has(material.id);
+            return (
+              <div key={material.id} className="relative">
+                <button
+                  type="button"
+                  disabled={!ready}
+                  onClick={() => onCreate(material)}
+                  title={
+                    ready
+                      ? lighter
+                        ? t("La zone est déjà en {material} : repasser l'éclaircit d'un ton", {
+                            material: t(material.name),
+                          })
+                        : t("Copier la sélection aux couleurs : {material}", {
+                            material: t(material.name),
+                          })
+                      : t("Sélectionnez d'abord une zone à décliner")
+                  }
+                  className={cn(
+                    "group flex w-full flex-col gap-1 rounded-lg border bg-zinc-800/60 py-1.5 pl-2 pr-6 text-left text-xs text-zinc-200 transition-colors",
+                    lighter
+                      ? "border-amber-300/60 hover:border-amber-300 hover:bg-zinc-800"
+                      : "border-zinc-700 hover:border-lime-400/60 hover:bg-zinc-800",
+                    "disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-zinc-700 disabled:hover:bg-zinc-800/60"
+                  )}
+                >
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <Palette
+                      className={cn(
+                        "h-3 w-3 shrink-0",
+                        lighter ? "text-amber-300" : "text-lime-400"
+                      )}
+                    />
+                    <span className="truncate">{t(material.name)}</span>
+                    {lighter && (
+                      <Sun
+                        className="ml-auto h-3 w-3 shrink-0 text-amber-300"
+                        aria-label={t("Repasser éclaircit")}
+                      />
+                    )}
+                  </span>
                 <span
                   aria-hidden
                   className="flex h-3 w-full overflow-hidden rounded-sm ring-1 ring-inset ring-black/40"
@@ -125,9 +152,18 @@ export default function MaterialPanel({
               >
                 <Pencil className="h-3 w-3" />
               </button>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
+
+        {ready && materials.some((material) => lighterIds.has(material.id)) && (
+          <p className="mt-1.5 rounded-md bg-amber-400/10 px-2 py-1 text-[11px] text-amber-200">
+            {t(
+              "Zone déjà peinte à ces tons : repasser le matériau l'éclaircit d'un cran, jusqu'au ton le plus clair."
+            )}
+          </p>
+        )}
 
         <div className="mt-1.5 flex items-center gap-1.5">
           <button
