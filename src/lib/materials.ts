@@ -97,6 +97,17 @@ export function newMaterial(existing: Material[]): Material {
   };
 }
 
+/** Une couleur hexadécimale (`#rrggbb`) → couleur packée */
+function hexToPixel(hex: string): number {
+  const v = parseInt(hex.slice(1), 16);
+  return packRgb((v >> 16) & 255, (v >> 8) & 255, v & 255);
+}
+
+/** Les tons d'un matériau, du plus sombre au plus clair */
+export function materialTones(material: Material): number[] {
+  return material.colors.map(hexToPixel);
+}
+
 /** Luminance perçue d'une couleur packée (0 = transparent) */
 function luminance(pixel: number): number {
   const r = pixel & 255;
@@ -105,23 +116,36 @@ function luminance(pixel: number): number {
   return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
-/** Une couleur packée → son équivalent dans le matériau, classé par niveau d'ombre */
-export function materialScale(source: number[], material: Material): Map<number, number> {
-  const palette = material.colors.map((hex) => {
-    const v = parseInt(hex.slice(1), 16);
-    return packRgb((v >> 16) & 255, (v >> 8) & 255, v & 255);
-  });
+/**
+ * Une couleur packée → son équivalent dans le matériau, classé par niveau d'ombre.
+ *
+ * `lift` décale les tons vers le haut : à chaque nouveau passage du même matériau
+ * sur la même zone, tout s'éclaircit d'un cran (sans dépasser le ton le plus
+ * clair) — comme une deuxième couche de peinture qui éclaircit le bois.
+ */
+export function materialScale(source: number[], material: Material, lift = 0): Map<number, number> {
+  const palette = materialTones(material);
   const shades = [...new Set(source.filter((p) => p !== 0))].sort(
     (a, b) => luminance(a) - luminance(b) || a - b
   );
   const map = new Map<number, number>();
   const n = shades.length;
   if (n === 0) return map;
+  const last = palette.length - 1;
+  // Un ton déjà présent dans le matériau garde son rang : repasser le matériau
+  // éclaircit alors chaque case d'un cran, sans redistribuer les ombres.
+  const rank = new Map(palette.map((tone, i) => [tone, i]));
   shades.forEach((pixel, i) => {
     // Une seule couleur : on prend le ton du milieu. Sinon, chaque couleur prend
     // le ton du matériau au même niveau d'ombre, du plus sombre au plus clair.
-    const at = n === 1 ? Math.floor((palette.length - 1) / 2) : Math.round((i / (n - 1)) * (palette.length - 1));
-    map.set(pixel, palette[at]);
+    const known = rank.get(pixel);
+    const at =
+      known !== undefined
+        ? known
+        : n === 1
+          ? Math.floor(last / 2)
+          : Math.round((i / (n - 1)) * last);
+    map.set(pixel, palette[Math.min(last, at + lift)]);
   });
   return map;
 }
@@ -140,19 +164,15 @@ export interface RecolorOptions {
   protect?: ProtectMask | null;
 }
 
-/**
- * Copie d'un morceau (pixels **et** épaisseurs) aux couleurs d'un matériau.
- *
- * Les cases transparentes le restent, le relief est conservé tel quel. Les
- * **couleurs conservées** et les cases de la **zone non affectée** gardent leur
- * teinte d'origine — et ne comptent pas dans le classement des ombres, sinon
- * elles voleraient un ton du matériau.
- */
-export function recolorFragment(
-  fragment: Fragment,
-  material: Material,
-  options: RecolorOptions = {}
-): { fragment: Fragment; shades: number; kept: number } {
+/** Couleurs réellement recolorées d'un morceau, et cases laissées telles quelles */
+interface SourceScan {
+  source: number[];
+  /** 1 = la case garde sa couleur (couleur conservée ou zone protégée) */
+  keep: Uint8Array;
+  kept: number;
+}
+
+function scanSource(fragment: Fragment, options: RecolorOptions): SourceScan {
   const locked = options.locked ?? new Set<number>();
   const protect = options.protect ?? null;
   const keep = new Uint8Array(fragment.pixels.length);
@@ -181,16 +201,98 @@ export function recolorFragment(
       source.push(pixel);
     }
   }
-  const map = materialScale(source, material);
+  return { source, keep, kept };
+}
+
+/** Part des tons de la zone qui font déjà partie du matériau (0 → 1) */
+function paletteShare(source: number[], material: Material): number {
+  const shades = new Set(source);
+  if (shades.size === 0) return 0;
+  const tones = new Set(materialTones(material));
+  let hit = 0;
+  for (const pixel of shades) if (tones.has(pixel)) hit++;
+  return hit / shades.size;
+}
+
+/** Au-delà de cette part, la zone est considérée comme déjà peinte au matériau */
+const ALREADY_SHARE = 0.75;
+
+/**
+ * Matériaux déjà présents dans la zone (les couleurs conservées et la zone non
+ * affectée ne comptent pas). Les appliquer à nouveau l'éclaircit.
+ */
+export function appliedMaterials(
+  fragment: Fragment,
+  materials: Material[],
+  options: RecolorOptions = {}
+): Set<MaterialId> {
+  const { source } = scanSource(fragment, options);
+  const shades = new Set(source);
+  const found = new Set<MaterialId>();
+  if (shades.size === 0) return found;
+  for (const material of materials) {
+    if (paletteShare(source, material) >= ALREADY_SHARE) found.add(material.id);
+  }
+  return found;
+}
+
+/**
+ * La zone est-elle **déjà** dans ce matériau ? (les couleurs conservées et la
+ * zone non affectée ne comptent pas). Si oui, un nouveau passage l'éclaircit.
+ */
+export function alreadyMaterial(
+  fragment: Fragment,
+  material: Material,
+  options: RecolorOptions = {}
+): boolean {
+  return paletteShare(scanSource(fragment, options).source, material) >= ALREADY_SHARE;
+}
+
+export interface RecolorResult {
+  fragment: Fragment;
+  /** Nombre de tons du matériau utilisés */
+  shades: number;
+  /** Cases qui gardent leur couleur */
+  kept: number;
+  /** Tons décalés vers la lumière : 0 = premier passage, 1 = éclaircissement */
+  lift: number;
+  /** Cases dont la couleur change */
+  changed: number;
+}
+
+/**
+ * Copie d'un morceau (pixels **et** épaisseurs) aux couleurs d'un matériau.
+ *
+ * Les cases transparentes le restent, le relief est conservé tel quel. Les
+ * **couleurs conservées** et les cases de la **zone non affectée** gardent leur
+ * teinte d'origine — et ne comptent pas dans le classement des ombres, sinon
+ * elles voleraient un ton du matériau.
+ *
+ * Repasser le même matériau sur une zone déjà peinte à ses tons la **rend plus
+ * claire** : les tons montent d'un cran, jusqu'au plus clair.
+ */
+export function recolorFragment(
+  fragment: Fragment,
+  material: Material,
+  options: RecolorOptions = {}
+): RecolorResult {
+  const { source, keep, kept } = scanSource(fragment, options);
+  const lift = paletteShare(source, material) >= ALREADY_SHARE ? 1 : 0;
+  const map = materialScale(source, material, lift);
   const pixels = new Uint32Array(fragment.pixels.length);
+  let changed = 0;
   for (let i = 0; i < fragment.pixels.length; i++) {
     const pixel = fragment.pixels[i];
-    pixels[i] = pixel === 0 ? 0 : keep[i] ? pixel : (map.get(pixel) ?? pixel);
+    const next = pixel === 0 ? 0 : keep[i] ? pixel : (map.get(pixel) ?? pixel);
+    if (next !== pixel) changed++;
+    pixels[i] = next;
   }
   return {
     fragment: { ...fragment, pixels, thickness: fragment.thickness.slice() },
     shades: map.size,
     kept,
+    lift,
+    changed,
   };
 }
 

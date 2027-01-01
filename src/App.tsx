@@ -103,6 +103,7 @@ import {
 } from "./lib/selection";
 import {
   DEFAULT_MATERIALS,
+  appliedMaterials,
   countMask,
   materialById,
   recolorFragment,
@@ -526,6 +527,19 @@ export default function App() {
       : null;
   const protectedCount = activeProtect ? countMask(activeProtect.cells) : 0;
 
+  /**
+   * Matériaux déjà appliqués à la sélection : un nouveau clic dessus éclaircit
+   * la zone au lieu de la convertir.
+   */
+  const lighterIds = useMemo(() => {
+    if (!selection) return new Set<string>();
+    const fragment = copySelection(docRef.current, thicknessRef.current, selection);
+    return appliedMaterials(fragment, materials, {
+      locked: new Set(lockedColors),
+      protect: activeProtect,
+    });
+  }, [selection, materials, lockedColors, activeProtect, doc, thickness]);
+
   /** Ajoute la couleur du pinceau aux couleurs conservées */
   const addLockedColor = () => {
     const value = hexToPixel(color);
@@ -633,6 +647,16 @@ export default function App() {
       locked: new Set(lockedColors),
       protect: activeProtect,
     });
+    // Déjà au ton le plus clair : rien à éclaircir, on n'empile pas une copie
+    if (recolored.changed === 0) {
+      notify(
+        t("Cette zone est déjà au ton le plus clair de « {material} »", {
+          material: t(material.name),
+        }),
+        true
+      );
+      return;
+    }
     const { width, height } = before.doc;
     // La copie se pose à côté de l'original : à droite s'il y a la place, sinon en dessous
     let x = sel.x + sel.w + 1;
@@ -649,10 +673,15 @@ export default function App() {
     setFloat({ fragment: placed, mode: "front" });
     setSelection(fragmentSelection(placed));
     notify(
-      t("Variante « {material} » créée ({n} tons) — déplacez-la, puis validez (Entrée)", {
-        material: t(material.name),
-        n: recolored.shades,
-      }) +
+      (recolored.lift > 0
+        ? t("Variante « {material} » éclaircie ({n} tons) — déplacez-la, puis validez (Entrée)", {
+            material: t(material.name),
+            n: recolored.shades,
+          })
+        : t("Variante « {material} » créée ({n} tons) — déplacez-la, puis validez (Entrée)", {
+            material: t(material.name),
+            n: recolored.shades,
+          })) +
         (recolored.kept > 0
           ? " " + t("({n} cases gardent leurs couleurs)", { n: recolored.kept })
           : "")
@@ -1802,6 +1831,7 @@ export default function App() {
     protectedCount,
     onProtectSelection: protectSelection,
     onClearProtect: clearProtect,
+    lighterIds,
   };
   const referenceLayer = {
     name: referenceName,

@@ -128,6 +128,16 @@ variantes, jamais le dessin :
 Un décompte s'affiche dans les deux cas (« n cases gardent leurs couleurs »),
 pour savoir ce qui a été laissé de côté.
 
+**Repasser éclaircit** : appliquez une deuxième fois le même matériau sur une
+zone déjà peinte à ses tons — la copie est **plus claire d'un cran** (les tons
+montent d'un rang, jusqu'au ton le plus clair du matériau). Les cases qui ont
+déjà un ton du matériau gardent leur rang, donc les ombres se décalent sans se
+redistribuer : deux passages donnent l'ombre moyenne, trois la lumière. Quand
+toute la zone est au ton le plus clair, un nouveau clic ne crée plus de copie et
+l'app le signale. Le panneau montre l'info : les matériaux déjà présents dans la
+sélection passent en **ambre** avec une icône soleil et un rappel sous la grille.
+Changer de matériau repart de la conversion normale (pas d'éclaircissement).
+
 **Palettes modifiables** : les six listes de tons appartiennent au joueur. Le
 crayon à droite d'un matériau ouvre un éditeur — nom libre (24 caractères) et
 cinq teintes (pipette, code hexadécimal ou roue) — puis « Enregistrer » : les

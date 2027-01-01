@@ -493,4 +493,13 @@ export const EN: Record<string, string> = {
   "Matériau « {name} » supprimé": "Material “{name}” deleted",
   "Couleurs d'origine de « {name} » rétablies": "“{name}” original colours restored",
   "Les six matériaux d'origine sont rétablis": "The six original materials are restored",
+  "Variante « {material} » éclaircie ({n} tons) — déplacez-la, puis validez (Entrée)":
+    "“{material}” variant lightened ({n} shades) — move it, then confirm (Enter)",
+  "Cette zone est déjà au ton le plus clair de « {material} »":
+    "This area is already at the lightest shade of “{material}”",
+  "La zone est déjà en {material} : repasser l'éclaircit d'un ton":
+    "The area is already {material}: applying it again lightens it by one shade",
+  "Repasser éclaircit": "Applying again lightens",
+  "Zone déjà peinte à ces tons : repasser le matériau l'éclaircit d'un cran, jusqu'au ton le plus clair.":
+    "Area already painted in these shades: applying the material again lightens it one step, up to the lightest shade.",
 };
