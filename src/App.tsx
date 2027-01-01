@@ -25,14 +25,7 @@ import PixelCanvas from "./components/PixelCanvas";
 import Toolbar from "./components/Toolbar";
 import LibraryDialog from "./components/LibraryDialog";
 import SelectionBar from "./components/SelectionBar";
-import {
-  artworkFrom,
-  fileSafeName,
-  groupIntoFolder,
-  listArtworks,
-  saveArtwork,
-  type Artwork,
-} from "./lib/library";
+import { artworkFrom, groupIntoFolder, listArtworks, saveArtwork, type Artwork } from "./lib/library";
 import SidePanel from "./components/SidePanel";
 import ImportDialog from "./components/ImportDialog";
 import ModelPreview from "./components/ModelPreview";
@@ -77,7 +70,6 @@ import {
   type Thickness,
 } from "./lib/model3d";
 import { autoThickness, offsetThickness } from "./lib/relief";
-import { buildPack, collectPackSources, saveBlob as savePackBlob } from "./lib/pack";
 import { TRANSFORM_LABELS, transformScene, type TransformOp } from "./lib/transform";
 // TEMPORAIRE : les neuf épées ajoutées à la galerie au démarrage
 import { seedSwordArtworks } from "./lib/swordSeeds";
@@ -267,10 +259,6 @@ export default function App() {
   const [brushThickness, setBrushThickness] = useState(2);
   const [cullFaces, setCullFaces] = useState(true);
   const [modelName, setModelName] = useState("item");
-  /** Nom de la texture `.png` dans le pack exporté */
-  const [textureName, setTextureName] = useState("item");
-  /** Dossier racine de l'archive du pack */
-  const [packName, setPackName] = useState("pixel-studio-pack");
   const [reliefMax, setReliefMax] = useState(5);
   /** Décalage global du relief (« Rajouter x partout »), négatif ou positif */
   const [thicknessShift, setThicknessShift] = useState(1);
@@ -1179,46 +1167,6 @@ export default function App() {
     );
   };
 
-  /**
-   * Archive ZIP de **toutes** les créations, avec la structure d'un pack de
-   * textures : `<pack>/textures/<nom>.png` et `<pack>/models/<nom>.glb`.
-   */
-  const exportPack = async () => {
-    const arts = await listArtworks();
-    const sources = collectPackSources(
-      {
-        doc: docRef.current,
-        thickness: thicknessRef.current,
-        modelName,
-        textureName,
-      },
-      arts,
-      editingRef.current?.id ?? null
-    );
-    if (sources.length === 1 && !docRef.current.pixels.some((p) => p !== 0)) {
-      notify(t("Le dessin est vide : rien à exporter"), true);
-      return;
-    }
-    const report = await buildPack(sources, {
-      packName,
-      colors: modelColors,
-      cull: cullFaces,
-    });
-    savePackBlob(report.blob, `${fileSafeName(packName, "pixel-studio-pack")}.zip`);
-    notify(
-      report.skipped > 0
-        ? t("Pack .zip : {textures} textures, {models} modèles, {skipped} sans modèle (sans volume ou trop dense)", {
-            textures: report.textures,
-            models: report.models,
-            skipped: report.skipped,
-          })
-        : t("Pack .zip : {textures} textures, {models} modèles", {
-            textures: report.textures,
-            models: report.models,
-          })
-    );
-  };
-
   const download = async () => {
     const current = docRef.current;
     const blob = await exportPng(current, exportBg);
@@ -1723,12 +1671,7 @@ export default function App() {
               onCullChange={setCullFaces}
               fileName={modelName}
               onFileNameChange={setModelName}
-              textureName={textureName}
-              onTextureNameChange={setTextureName}
-              packName={packName}
-              onPackNameChange={setPackName}
               onExport={exportModel}
-              onExportPack={() => void exportPack()}
               onExtrudeAll={extrudeAll}
               onFlattenAll={flattenAll}
             />

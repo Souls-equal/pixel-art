@@ -3,6 +3,7 @@ import {
   Check,
   Download,
   FileBox,
+  FileArchive,
   Folder as FolderIcon,
   FolderInput,
   FolderOpen,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { exportPng, type Snapshot } from "../lib/art";
 import { autoThickness } from "../lib/relief";
+import { buildPack, packSources } from "../lib/pack";
 import { buildModel, encodeGlb, type Thickness } from "../lib/model3d";
 import {
   artworkFrom,
@@ -27,10 +29,12 @@ import {
   fileSafeName,
   listArtworks,
   listFolders,
+  modelNameOf,
   moveArtworks,
   newFolderId,
   saveArtwork,
   saveFolder,
+  textureNameOf,
   type Artwork,
   type Folder,
 } from "../lib/library";
@@ -111,6 +115,9 @@ export default function LibraryDialog({
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   /** Échap dans un champ de dossier : ne pas valider en quittant le champ */
   const cancelDraft = useRef(false);
+  /** Dossier racine de l'archive du pack de textures */
+  const [packName, setPackName] = useState("pixel-studio-pack");
+  const [packBusy, setPackBusy] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current!;
@@ -289,13 +296,26 @@ export default function LibraryDialog({
     notify(t("Création supprimée"));
   };
 
+  /** Noms de fichiers d'une création (texture `.png` et modèle `.glb`) */
+  const setFileNames = async (art: Artwork, patch: { textureName?: string; modelName?: string }) => {
+    const clean = (v: string | undefined) => (v ?? "").trim() || undefined;
+    const next: Artwork = {
+      ...art,
+      textureName: "textureName" in patch ? clean(patch.textureName) : art.textureName,
+      modelName: "modelName" in patch ? clean(patch.modelName) : art.modelName,
+    };
+    // Le champ est déjà à jour dans `items` : on enregistre quand même sur disque
+    setItems((prev) => (prev ?? []).map((a) => (a.id === art.id ? next : a)));
+    await saveArtwork(next);
+  };
+
   const downloadPng = async (art: Artwork) => {
     const blob = await exportPng(art, null);
     if (!blob) {
       notify(t("L'export a échoué"), true);
       return;
     }
-    saveBlob(blob, `${fileSafeName(art.name)}.png`);
+    saveBlob(blob, `${fileSafeName(textureNameOf(art))}.png`);
   };
 
   const downloadGlb = (art: Artwork) => {
@@ -308,8 +328,48 @@ export default function LibraryDialog({
       notify(t("Modèle vide : aucun pixel coloré"), true);
       return;
     }
-    const glb = encodeGlb(mesh, fileSafeName(art.name), { colors: "texture" });
-    saveBlob(new Blob([glb], { type: "model/gltf-binary" }), `${fileSafeName(art.name)}.glb`);
+    const name = fileSafeName(modelNameOf(art));
+    const glb = encodeGlb(mesh, name, { colors: "texture" });
+    saveBlob(new Blob([glb], { type: "model/gltf-binary" }), `${name}.glb`);
+  };
+
+  /**
+   * Pack de textures : archive ZIP des créations sélectionnées (ou de toute la
+   * galerie s'il n'y en a pas), avec `<pack>/textures/<nom>.png` et
+   * `<pack>/models/<nom>.glb`.
+   */
+  const exportPack = async () => {
+    const targets = selected.size > 0 ? all.filter((a) => selected.has(a.id)) : all;
+    if (targets.length === 0) {
+      notify(t("Aucune création à exporter"), true);
+      return;
+    }
+    setPackBusy(true);
+    try {
+      const sources = packSources(
+        targets,
+        editingId !== null && current
+          ? { id: editingId, doc: current, thickness: currentThickness }
+          : null
+      );
+      const report = await buildPack(sources, { packName, colors: "texture", cull: true });
+      saveBlob(report.blob, `${fileSafeName(packName, "pixel-studio-pack")}.zip`);
+      notify(
+        report.skipped > 0
+          ? t("Pack .zip : {textures} textures, {models} modèles, {skipped} création{s} en texture seule (sans volume ou trop dense)", {
+              textures: report.textures,
+              models: report.models,
+              skipped: report.skipped,
+              s: report.skipped > 1 ? "s" : "",
+            })
+          : t("Pack .zip : {textures} textures et {models} modèles prêts pour Bloxd", {
+              textures: report.textures,
+              models: report.models,
+            })
+      );
+    } finally {
+      setPackBusy(false);
+    }
   };
 
   /* ---------------- Rendu ---------------- */
@@ -558,6 +618,44 @@ export default function LibraryDialog({
               </div>
             </div>
 
+            {/* Pack de textures : noms de fichiers par création + sélection */}
+            <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 bg-zinc-900/40 px-4 py-2 text-xs">
+              <FileArchive className="h-4 w-4 shrink-0 text-lime-400" />
+              <span className="font-semibold text-zinc-200">{t("Pack de textures (.zip)")}</span>
+              <label className="flex items-center gap-1.5 text-zinc-400">
+                {t("Dossier du pack")}
+                <input
+                  type="text"
+                  value={packName}
+                  spellCheck={false}
+                  onChange={(e) => setPackName(e.target.value)}
+                  aria-label={t("Dossier racine de l'archive")}
+                  className={cn(inputClass, "h-7 w-40 text-xs")}
+                />
+              </label>
+              <span className="text-zinc-500">
+                {selected.size > 0
+                  ? t("{n} sélectionnée{s} dans le pack", {
+                      n: selected.size,
+                      s: selected.size > 1 ? "s" : "",
+                    })
+                  : t("toutes les créations")}
+              </span>
+              <button
+                type="button"
+                onClick={() => void exportPack()}
+                disabled={packBusy || all.length === 0}
+                title={t("Le pack contient les créations cochées, ou toute la galerie si rien n'est coché")}
+                className={cn(
+                  buttonClass,
+                  "ml-auto gap-1 px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-40"
+                )}
+              >
+                <FileArchive className="h-3.5 w-3.5" />
+                {packBusy ? t("Création du .zip…") : t("Télécharger le .zip")}
+              </button>
+            </div>
+
             {selected.size > 0 && (
               <div className="flex flex-wrap items-center gap-2 border-b border-lime-400/20 bg-lime-400/5 px-4 py-2 text-xs">
                 <span className="flex items-center gap-1.5 font-semibold text-lime-300">
@@ -693,7 +791,52 @@ export default function LibraryDialog({
                           "mt-2 w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-zinc-100 outline-none hover:border-zinc-700 focus:border-lime-400"
                         )}
                       />
-                      <p className="flex flex-wrap items-center gap-1 px-1 text-[11px] tabular-nums text-zinc-500">
+                      <div className="mt-1.5 grid grid-cols-2 gap-1 px-0.5">
+                        <label className="min-w-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+                          {t("Texture .png")}
+                          <input
+                            type="text"
+                            value={art.textureName ?? ""}
+                            placeholder={art.name}
+                            spellCheck={false}
+                            aria-label={t("Nom de la texture (.png)")}
+                            title={t("Nom du fichier .png dans le pack (vide : le nom de la création)")}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              setItems((prev) =>
+                                (prev ?? []).map((a) =>
+                                  a.id === art.id ? { ...a, textureName: value } : a
+                                )
+                              );
+                            }}
+                            onBlur={(e) => void setFileNames(art, { textureName: e.target.value })}
+                            className={cn(inputClass, "mt-0.5 h-7 min-w-0 px-1.5 text-[11px]")}
+                          />
+                        </label>
+                        <label className="min-w-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+                          {t("Modèle .glb")}
+                          <input
+                            type="text"
+                            value={art.modelName ?? ""}
+                            placeholder={art.name}
+                            spellCheck={false}
+                            aria-label={t("Nom du modèle (.glb)")}
+                            title={t("Nom du fichier .glb dans le pack (vide : le nom de la création)")}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              setItems((prev) =>
+                                (prev ?? []).map((a) =>
+                                  a.id === art.id ? { ...a, modelName: value } : a
+                                )
+                              );
+                            }}
+                            onBlur={(e) => void setFileNames(art, { modelName: e.target.value })}
+                            className={cn(inputClass, "mt-0.5 h-7 min-w-0 px-1.5 text-[11px]")}
+                          />
+                        </label>
+                      </div>
+
+                      <p className="mt-1 flex flex-wrap items-center gap-1 px-1 text-[11px] tabular-nums text-zinc-500">
                         {art.width} × {art.height} px · {dateLabel(art.updatedAt, lang === "en" ? "en-GB" : "fr-FR")}
                         {art.folder && filter === ALL && (
                           <span className="rounded bg-zinc-800 px-1 text-zinc-300">

@@ -24,6 +24,10 @@ export interface Artwork extends Snapshot {
   thickness?: Thickness;
   /** Dossier de rangement, `null` ou absent = sans dossier */
   folder?: string | null;
+  /** Nom du fichier `.png` dans un pack de textures (défaut : le nom) */
+  textureName?: string;
+  /** Nom du fichier `.glb` dans un pack de textures (défaut : le nom) */
+  modelName?: string;
 }
 
 const STORE = "artworks";
@@ -38,6 +42,12 @@ export const newArtworkId = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Nettoyage d'un nom pour un fichier téléchargé */
+/** Nom du fichier `.png` d'une création (le nom de la création par défaut) */
+export const textureNameOf = (art: Artwork) => art.textureName?.trim() || art.name;
+
+/** Nom du fichier `.glb` d'une création (le nom de la création par défaut) */
+export const modelNameOf = (art: Artwork) => art.modelName?.trim() || art.name;
+
 export const fileSafeName = (name: string, fallback = "pixel-art") =>
   name.trim().replace(/[\\/:*?"<>|]+/g, "-").replace(/\.(png|glb)$/i, "") || fallback;
 
@@ -57,8 +67,10 @@ export function artworkFrom(
     height: doc.height,
     pixels: doc.pixels.slice() as Artwork["pixels"],
     thickness: thickness.slice() as Thickness,
-    // Le rangement suit la création quand on la modifie
+    // Le rangement et les noms de fichiers suivent la création modifiée
     folder: previous?.folder ?? null,
+    textureName: previous?.textureName,
+    modelName: previous?.modelName,
   };
 }
 

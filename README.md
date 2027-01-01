@@ -141,7 +141,7 @@ en volume (pack de textures, items Minecraft, props…).
    crayon d'épaisseur reste là pour corriger à la main.
 4. **Exporter** en `.glb` (glTF binaire) : un bloc par pixel extrudé, **un seul
    matériau**, 1 px = 1 unité, centré sur l'origine — ou en **pack de textures
-   `.zip`** (voir plus bas).
+   `.zip`** depuis la galerie (voir « Noms de fichiers du pack »).
 
 ### Un seul matériau (limite de 8)
 
@@ -169,33 +169,17 @@ au double-clic. L'épaisseur est enregistrée avec le dessin et suit l'historiqu
 
 ### Pack de textures et de modèles (.zip)
 
-Le panneau 3D porte **trois noms**, indépendants les uns des autres :
-
-- **Nom du modèle** → `<pack>/models/<nom>.glb` ;
-- **Nom de la texture** → `<pack>/textures/<nom>.png` ;
-- **Nom du pack** → le dossier racine de l'archive.
-
-Le bouton **« Pack textures + modèles (.zip) »** réunit **toutes les créations de
-la galerie** dans une seule archive, avec la structure attendue par un pack de
-textures (dossier `default` de [`Bloxdy/texture-packs`](https://github.com/Bloxdy/texture-packs)) :
+L'export d'un pack se fait depuis **« Mes créations »** : chaque carte porte deux
+noms de fichiers (voir la [galerie](#noms-de-fichiers-du-pack)), on coche les
+créations voulues, puis **« Télécharger le .zip »** produit une archive à la
+structure attendue par un pack de textures (dossier `default` de
+[`Bloxdy/texture-packs`](https://github.com/Bloxdy/texture-packs)) :
 
 ```
 <pack>/
-  textures/<nom>.png    ← le pixel art à plat, 1 case = 1 pixel
-  models/<nom>.glb      ← le modèle extrudé, 1 seul matériau
+  textures/<nom de texture>.png   ← le pixel art à plat, 1 case = 1 pixel
+  models/<nom de modèle>.glb      ← le modèle extrudé, 1 seul matériau
 ```
-
-Le dessin en cours d'édition part avec les noms saisis ci-dessus ; les autres
-créations gardent le nom de leur création (`fileSafeName` nettoie les caractères
-interdits, les espaces restent autorisés : `Air Walk.png`). Deux créations qui
-tomberaient sur le même fichier reçoivent un suffixe `-2`, `-3`… Un dessin sans
-volume est bombé automatiquement ; une création trop dense pour `MAX_BOXES`
-(20 000 blocs) part **en texture seule** — le récapitulatif annonce le nombre de
-textures, de modèles et de créations sans modèle.
-
-L'archive est écrite sans compression (ZIP « stored », CRC-32 vérifié) : les PNG
-et les GLB sont déjà compressés, et l'app reste sans dépendance. Les `skyBoxes`
-et les CSS d'un pack ne sont pas générés.
 
 ## Galerie des créations
 
@@ -215,9 +199,35 @@ et sa date.
 - Le bouton d'enregistrement du dialogue devient « Enregistrer comme nouvelle
   création » pendant une modification : il crée une entrée séparée et détache la
   copie.
-- **PNG** et **.glb** téléchargent directement depuis la galerie ; un dessin
-  sans volume est bombé automatiquement pour l'export `.glb`.
+- **PNG** et **.glb** téléchargent directement depuis la galerie, sous le nom de
+  fichier de la création (voir ci-dessous) ; un dessin sans volume est bombé
+  automatiquement pour l'export `.glb`.
 - **Suppr.** efface définitivement (avec confirmation).
+
+### Noms de fichiers du pack
+
+Chaque carte porte **deux champs**, juste sous l'aperçu :
+
+- **Texture .png** → le nom du `.png` dans le pack ;
+- **Modèle .glb** → le nom du `.glb` dans le pack.
+
+Ils sont enregistrés avec la création et servent aussi aux boutons **PNG** et
+**.glb** de la carte. Laissés vides, ils reprennent le nom de la création ; ils
+sont indépendants du nom de la création et l'un de l'autre. `fileSafeName`
+nettoie les caractères interdits mais garde les espaces (`Air Walk.png`), et
+deux créations qui tomberaient sur le même fichier reçoivent un suffixe `-2`,
+`-3`… dans l'archive.
+
+Le bandeau **Pack de textures (.zip)** accepte un nom de dossier racine et
+exporte **les créations cochées** — ou toute la galerie si rien n'est coché. La
+création en cours d'édition part avec son contenu à l'écran, pas la dernière
+sauvegarde automatique ; un dessin trop dense pour `MAX_BOXES` (20 000 blocs)
+part **en texture seule** et le récapitulatif annonce textures, modèles et
+créations en texture seule.
+
+L'archive est écrite sans compression (ZIP « stored », CRC-32 vérifié) : les PNG
+et les GLB sont déjà compressés, et l'app reste sans dépendance. Les `skyBoxes`
+et les CSS d'un pack ne sont pas générés.
 
 ### Dossiers et sélection de groupe
 

@@ -1,5 +1,5 @@
 import { exportPng, type Snapshot } from "./art";
-import { fileSafeName, type Artwork } from "./library";
+import { fileSafeName, modelNameOf, textureNameOf, type Artwork } from "./library";
 import { buildModel, encodeGlb, normalizeThickness, type ModelColorSource, type Thickness } from "./model3d";
 import { autoThickness } from "./relief";
 import { createZip, type ZipEntry } from "./zip";
@@ -37,12 +37,11 @@ export interface PackReport {
   skipped: number;
 }
 
-/** Dessin en cours d'édition, avec les noms saisis dans le panneau 3D */
-export interface PackCurrent {
+/** Création en cours d'édition : ses modifications ne sont pas encore enregistrées */
+export interface PackLive {
+  id: string;
   doc: Snapshot;
   thickness: Thickness;
-  modelName: string;
-  textureName: string;
 }
 
 /** Un dessin prêt pour le pack : volume déduit s'il manque */
@@ -59,28 +58,26 @@ const sourceOf = (
 });
 
 /**
- * Liste des créations du pack : le dessin courant en tête (avec les noms
- * choisis), puis toute la galerie — sans doubler la création en cours
- * d'édition, qui est déjà le dessin courant.
+ * Créations retenues pour le pack, dans l'ordre de la galerie.
+ *
+ * `live` remplace le contenu enregistré d'une création en cours d'édition :
+ * on exporte ainsi le dessin tel qu'il est à l'écran, pas la dernière
+ * sauvegarde automatique.
  */
-export function collectPackSources(
-  current: PackCurrent,
+export function packSources(
   artworks: Artwork[],
-  editingId: string | null = null
+  live: PackLive | null = null
 ): PackSource[] {
-  return [
-    sourceOf(current.doc, current.thickness, current.modelName, current.textureName),
-    ...artworks
-      .filter((art) => art.id !== editingId)
-      .map((art) =>
-        sourceOf(
+  return artworks.map((art) =>
+    art.id === live?.id
+      ? sourceOf(live.doc, live.thickness, modelNameOf(art), textureNameOf(art))
+      : sourceOf(
           art,
           normalizeThickness(art.thickness, art.width, art.height),
-          art.name,
-          art.name
+          modelNameOf(art),
+          textureNameOf(art)
         )
-      ),
-  ];
+  );
 }
 
 export interface PackOptions {
