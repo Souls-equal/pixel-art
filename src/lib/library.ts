@@ -48,6 +48,34 @@ export const textureNameOf = (art: Artwork) => art.textureName?.trim() || art.na
 /** Nom du fichier `.glb` d'une création (le nom de la création par défaut) */
 export const modelNameOf = (art: Artwork) => art.modelName?.trim() || art.name;
 
+/** « Golden Sword » → « golden_sword » (espaces en tirets bas, minuscules) */
+export const snakeName = (name: string) =>
+  name
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/\s+/g, "_")
+    .replace(/_+/g, "_")
+    .toLowerCase();
+
+/** « golden_sword » → « Golden Sword » (tirets bas en espaces, majuscules) */
+export const titleName = (name: string) =>
+  name
+    .trim()
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+
+/** Le nom est-il déjà en minuscules (`golden_sword`, `ak-47`, `acorn`) ? */
+export const isSnakeName = (name: string) => {
+  const clean = name.trim();
+  return clean.length > 1 && clean === snakeName(clean) && clean !== titleName(clean);
+};
+
+/** Bascule entre `golden_sword` et `Golden Sword` */
+export const toggleNameFormat = (name: string) =>
+  isSnakeName(name) ? titleName(name) : snakeName(name);
+
 export const fileSafeName = (name: string, fallback = "pixel-art") =>
   name.trim().replace(/[\\/:*?"<>|]+/g, "-").replace(/\.(png|glb)$/i, "") || fallback;
 
