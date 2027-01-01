@@ -323,15 +323,37 @@ deux créations qui tomberaient sur le même fichier reçoivent un suffixe `-2`,
   [`Bloxdy/texture-packs`](https://github.com/Bloxdy/texture-packs) qui n'ont
   pas de nom officiel (1 541 noms : effets, atlas, variantes…).
 
-Soit **4 511 noms**, donc les items récents absents du pack par défaut —
+Soit **4 327 entrées**, donc les items récents absents du pack par défaut —
 `Nova Blade`, `Nova Multitool`, `Nova Chestplate`… — sont bien là.
+
+**Un item, ses états.** Les fichiers d'animation d'un même item sont réunis :
+`wood_bow_charging_2.png` et `Wood Bowmetacharging2.glb` ne font plus deux
+entrées bancales, mais l'**état 2** de `Wood Bow`. Chercher `Wood Bow` ne
+renvoie qu'une ligne, avec un badge ambre donnant le nombre d'états (4 pour un
+arc : repos, puis charge 2, 3 et 4) et une flèche qui déplie les frames :
+
+| Ligne choisie | Texture `.png` | Modèle `.glb` |
+|---|---|---|
+| `Wood Bow` (état 1) | `wood_bow` | `Wood Bow` |
+| `2 · charging 2` | `wood_bow_charging_2` | `Wood Bowmetacharging2` |
+| `3 · charging 3` | `wood_bow_charging_3` | `Wood Bowmetacharging3` |
+| `4 · charging 4` | `wood_bow_charging_4` | `Wood Bowmetacharging4` |
+
+Chaque frame porte **les deux** noms : un arc se nomme donc d'un seul clic par
+image, sans chercher la texture d'un côté et le modèle de l'autre. Les mêmes
+états existent pour les arbalètes (`Wood Crossbow`…), les arcs de peinture, la
+`Compass` (12 directions) et la `Timed Spike Bomb` : **28 items, 92 états**, tous
+complets (`png` + `glb`). Une recherche par nom de fichier
+(`wood bowmetacharging4`, `compass_dir_10`) retombe sur l'item et déplie ses
+états d'office.
 
 La recherche ignore la casse, les espaces et les tirets (`ak47` trouve `AK-47`)
 et accepte aussi bien le nom de la texture que celui du modèle
-(`wooden_sword` comme `Wood Sword`). Les items et blocs officiels passent avant
-les simples fichiers du pack. Les flèches et Entrée parcourent la liste, chaque
-suggestion porte un badge `bloc` pour les blocs et `png` / `glb` selon les
-fichiers réellement présents dans le pack.
+(`wooden_sword` comme `Wood Sword`), ainsi que le nom des états
+(`charging 4`). Les items et blocs officiels passent avant les simples fichiers
+du pack. Les flèches et Entrée parcourent la liste, chaque suggestion porte un
+badge `bloc` pour les blocs, `png` / `glb` selon les fichiers réellement présents
+dans le pack, et le nombre d'états quand l'item en a.
 
 Choisir un nom **remplace** les deux valeurs :
 

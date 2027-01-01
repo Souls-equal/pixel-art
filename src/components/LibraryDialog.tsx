@@ -20,7 +20,7 @@ import {
 import { exportPng, type Snapshot } from "../lib/art";
 import { autoThickness } from "../lib/relief";
 import { buildPack, packSources } from "../lib/pack";
-import type { BloxdItem } from "../lib/bloxdItems";
+import type { BloxdItem, BloxdVariant } from "../lib/bloxdItems";
 import ItemPicker from "./ItemPicker";
 import { buildModel, encodeGlb, type Thickness } from "../lib/model3d";
 import {
@@ -390,13 +390,19 @@ export default function LibraryDialog({
    * (`wooden_sword.png` + `Wood Sword.glb`), quelle que soit la saisie
    * précédente. Les champs restent modifiables ensuite.
    */
-  const applyItem = async (art: Artwork, item: BloxdItem) => {
-    await setFileNames(art, { textureName: item.texture, modelName: item.model });
+  const applyItem = async (art: Artwork, item: BloxdItem, variant?: BloxdVariant) => {
+    const textureName = variant?.texture ?? item.texture;
+    const modelName = variant?.model ?? item.model;
+    await setFileNames(art, { textureName, modelName });
+    const files = `textures/${textureName}.png + models/${modelName}.glb`;
     notify(
-      t("Item « {item} » appliqué : {files}", {
-        item: item.name,
-        files: `textures/${item.texture}.png + models/${item.model}.glb`,
-      })
+      variant
+        ? t("Item « {item} », état « {state} » appliqué : {files}", {
+            item: item.name,
+            state: variant.label,
+            files,
+          })
+        : t("Item « {item} » appliqué : {files}", { item: item.name, files })
     );
   };
 
@@ -935,7 +941,7 @@ export default function LibraryDialog({
 
                       <ItemPicker
                         className="mt-1"
-                        onPick={(item) => void applyItem(art, item)}
+                        onPick={(item, variant) => void applyItem(art, item, variant)}
                       />
 
                       <p className="mt-1 flex flex-wrap items-center gap-1 px-1 text-[11px] tabular-nums text-zinc-500">

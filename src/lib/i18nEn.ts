@@ -502,4 +502,11 @@ export const EN: Record<string, string> = {
   "Repasser éclaircit": "Applying again lightens",
   "Zone déjà peinte à ces tons : repasser le matériau l'éclaircit d'un cran, jusqu'au ton le plus clair.":
     "Area already painted in these shades: applying the material again lightens it one step, up to the lightest shade.",
+  "Voir les {n} états de {item}": "Show the {n} states of {item}",
+  "Déplier les {n} états de {item}": "Expand the {n} states of {item}",
+  "États de {item}": "{item} states",
+  "{n} états pour cet item — ouvrez la flèche pour choisir la frame":
+    "{n} states for this item — open the arrow to pick the frame",
+  "Item « {item} », état « {state} » appliqué : {files}":
+    "Item “{item}”, state “{state}” applied: {files}",
 };
