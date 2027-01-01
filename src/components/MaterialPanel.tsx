@@ -1,13 +1,31 @@
-import { Ban, Palette, Pipette, ShieldCheck, Trash2, X } from "lucide-react";
-import { MATERIALS, type Material } from "../lib/materials";
+import { useState } from "react";
+import {
+  Ban,
+  Check,
+  Palette,
+  Pencil,
+  Pipette,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
+import { isHex, newMaterial, type Material } from "../lib/materials";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
-import { Section, buttonClass } from "./ui";
+import { ColorWell, Section, buttonClass, inputClass } from "./ui";
 
 export interface MaterialVariantsProps {
   /** Une zone est sélectionnée : la variante peut être créée */
   ready: boolean;
   onCreate: (material: Material) => void;
+  /** Palettes disponibles, modifiables par le joueur */
+  materials: Material[];
+  onSaveMaterial: (material: Material) => void;
+  onDeleteMaterial: (id: string) => void;
+  onResetMaterial: (id: string) => void;
+  onResetMaterials: () => void;
   /** Couleurs qui ne changent jamais, en `#rrggbb` */
   locked: string[];
   /** Couleur courante du pinceau, proposée à l'ajout */
@@ -26,6 +44,10 @@ export interface MaterialVariantsProps {
  * le dégradé d'un autre matériau (bois → fer, or → pierre de lune…), pratique
  * pour décliner une texture ou une arme dans tous les matériaux.
  *
+ * Les palettes sont **modifiables** : chaque matériau s'ouvre dans un éditeur
+ * (nom + cinq tons), on peut en créer d'autres, en supprimer, et rétablir ceux
+ * livrés avec l'app.
+ *
  * Deux exceptions évitent de tout recolorer :
  * - des **couleurs conservées** (contour noir, gemme…) qui ne changent jamais ;
  * - une **zone non affectée**, désignée à la sélection, qui garde ses teintes.
@@ -33,6 +55,11 @@ export interface MaterialVariantsProps {
 export default function MaterialPanel({
   ready,
   onCreate,
+  materials,
+  onSaveMaterial,
+  onDeleteMaterial,
+  onResetMaterial,
+  onResetMaterials,
   locked,
   currentColor,
   onAddLocked,
@@ -43,42 +70,181 @@ export default function MaterialPanel({
   onClearProtect,
 }: MaterialVariantsProps) {
   const { t } = useI18n();
+  /** Matériau en cours d'édition (nom + tons) */
+  const [draft, setDraft] = useState<Material | null>(null);
+
+  const edit = (material: Material) =>
+    setDraft({ ...material, colors: [...material.colors] });
+
+  const setColor = (index: number, hex: string) =>
+    setDraft((prev) =>
+      prev ? { ...prev, colors: prev.colors.map((c, i) => (i === index ? hex : c)) } : prev
+    );
+
+  const canSave = !!draft && draft.name.trim().length > 0 && draft.colors.every(isHex);
 
   return (
     <>
       <Section title={t("Variantes de matériau")}>
         <div className="grid grid-cols-2 gap-1.5">
-          {MATERIALS.map((material) => (
-            <button
-              key={material.id}
-              type="button"
-              disabled={!ready}
-              onClick={() => onCreate(material)}
-              title={
-                ready
-                  ? t("Copier la sélection aux couleurs : {material}", { material: t(material.name) })
-                  : t("Sélectionnez d'abord une zone à décliner")
-              }
-              className={cn(
-                "group flex flex-col gap-1 rounded-lg border border-zinc-700 bg-zinc-800/60 px-2 py-1.5 text-left text-xs text-zinc-200 transition-colors",
-                "hover:border-lime-400/60 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-zinc-700 disabled:hover:bg-zinc-800/60"
-              )}
-            >
-              <span className="flex items-center gap-1.5 font-semibold">
-                <Palette className="h-3 w-3 shrink-0 text-lime-400" />
-                <span className="truncate">{t(material.name)}</span>
-              </span>
-              <span aria-hidden className="flex h-3 w-full overflow-hidden rounded-sm ring-1 ring-inset ring-black/40">
-                {material.colors.map((hex) => (
-                  <span key={hex} className="h-full flex-1" style={{ backgroundColor: hex }} />
-                ))}
-              </span>
-            </button>
+          {materials.map((material) => (
+            <div key={material.id} className="relative">
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => onCreate(material)}
+                title={
+                  ready
+                    ? t("Copier la sélection aux couleurs : {material}", { material: t(material.name) })
+                    : t("Sélectionnez d'abord une zone à décliner")
+                }
+                className={cn(
+                  "group flex w-full flex-col gap-1 rounded-lg border border-zinc-700 bg-zinc-800/60 py-1.5 pl-2 pr-6 text-left text-xs text-zinc-200 transition-colors",
+                  "hover:border-lime-400/60 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-zinc-700 disabled:hover:bg-zinc-800/60"
+                )}
+              >
+                <span className="flex items-center gap-1.5 font-semibold">
+                  <Palette className="h-3 w-3 shrink-0 text-lime-400" />
+                  <span className="truncate">{t(material.name)}</span>
+                </span>
+                <span
+                  aria-hidden
+                  className="flex h-3 w-full overflow-hidden rounded-sm ring-1 ring-inset ring-black/40"
+                >
+                  {material.colors.map((hex, i) => (
+                    <span key={`${hex}-${i}`} className="h-full flex-1" style={{ backgroundColor: hex }} />
+                  ))}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => edit(material)}
+                title={t("Modifier le matériau {name}", { name: t(material.name) })}
+                aria-label={t("Modifier le matériau {name}", { name: t(material.name) })}
+                className="absolute right-1 top-1 rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-900 hover:text-lime-300"
+              >
+                <Pencil className="h-3 w-3" />
+              </button>
+            </div>
           ))}
         </div>
+
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              const fresh = newMaterial(materials);
+              const n = materials.length + 1;
+              setDraft({ ...fresh, name: t("Matériau {n}", { n }) });
+            }}
+            className={cn(buttonClass, "flex items-center justify-center gap-1.5 text-xs")}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t("Nouveau matériau")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(null);
+              onResetMaterials();
+            }}
+            title={t("Revenir aux six matériaux livrés avec l'app")}
+            className={cn(buttonClass, "flex items-center justify-center gap-1.5 text-xs text-zinc-300")}
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            {t("Rétablir tout")}
+          </button>
+        </div>
+
+        {draft && (
+          <div className="mt-2 rounded-lg border border-lime-400/40 bg-zinc-950/60 p-2">
+            <label className="block text-[11px] font-semibold text-zinc-300">
+              {t("Nom du matériau")}
+              <input
+                type="text"
+                value={draft.name}
+                spellCheck={false}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                placeholder={t("Matériau")}
+                className={cn(inputClass, "mt-1 w-full")}
+              />
+            </label>
+            <p className="mt-2 text-[11px] font-semibold text-zinc-300">{t("Cinq tons, du sombre au clair")}</p>
+            <div className="mt-1 flex gap-1.5">
+              {draft.colors.map((hex, i) => (
+                <div key={i} className="flex-1">
+                  <ColorWell
+                    label={t("Ton {n}", { n: i + 1 })}
+                    value={hex}
+                    onChange={(c) => setColor(i, c)}
+                    className="h-7 w-full rounded-md"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={!canSave}
+                onClick={() => {
+                  if (!canSave) return;
+                  onSaveMaterial({ ...draft, name: draft.name.trim() });
+                  setDraft(null);
+                }}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-lg bg-lime-400 px-2 py-1 text-xs font-bold text-zinc-950 transition-colors hover:bg-lime-300 disabled:opacity-40",
+                  !canSave && "cursor-not-allowed"
+                )}
+              >
+                <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                {t("Enregistrer")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDraft(null)}
+                className={cn(buttonClass, "flex items-center gap-1 px-2 py-1 text-xs")}
+              >
+                <X className="h-3.5 w-3.5" />
+                {t("Annuler")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onResetMaterial(draft.id);
+                  setDraft(null);
+                }}
+                title={t("Revenir aux couleurs d'origine de ce matériau")}
+                className={cn(buttonClass, "ml-auto flex items-center gap-1 px-2 py-1 text-xs text-zinc-300")}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                {t("Rétablir")}
+              </button>
+              {draft.custom && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteMaterial(draft.id);
+                    setDraft(null);
+                  }}
+                  title={t("Supprimer ce matériau")}
+                  className={cn(buttonClass, "flex items-center gap-1 px-2 py-1 text-xs text-rose-300")}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {t("Supprimer")}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">
           {t(
             "La sélection est copiée avec les couleurs du matériau (les ombres et les lumières suivent) : la copie flotte au-dessus du dessin, on la déplace puis on la valide. L'original ne change pas."
+          )}
+        </p>
+        <p className="mt-1 text-xs text-zinc-500">
+          {t(
+            "Le crayon ouvre les cinq tons d'un matériau : renommez-le, changez-les, créez-en d'autres. Tout est enregistré dans ce navigateur."
           )}
         </p>
       </Section>
