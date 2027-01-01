@@ -1,5 +1,5 @@
 import { hexToPixel, isValidHex, type Snapshot } from "./art";
-import { DEFAULT_MATERIALS, normalizeMaterials, type Material } from "./materials";
+import { BUILTIN_PALETTES, defaultMaterials, normalizeMaterials, type Material } from "./materials";
 import type { Thickness } from "./model3d";
 
 /** Dessin + carte d'épaisseur du modèle 3D */
@@ -112,23 +112,43 @@ export function saveCustomColors(colors: string[]) {
 
 /* ---------------- Matériaux des variantes ---------------- */
 
+/** Version du format enregistré : la 2 a ajouté les couleurs classiques */
+const MATERIALS_VERSION = 2;
+const MATERIALS_VERSION_KEY = "pixel-studio-materials-version";
+
 /**
- * Palettes de matériaux du joueur, enregistrées dans le navigateur. Une entrée
- * illisible ou vide est ignorée : on retombe alors sur les six matériaux livrés.
+ * Palettes du joueur, enregistrées dans le navigateur. Une entrée illisible ou
+ * vide est ignorée : on retombe alors sur les palettes livrées.
+ *
+ * Un enregistrement d'avant les couleurs classiques les reçoit une fois (les
+ * palettes livrées absentes sont ajoutées) ; ensuite une palette supprimée le
+ * reste, la version étant notée.
  */
 export function loadMaterials(): Material[] {
   try {
     const list = normalizeMaterials(JSON.parse(localStorage.getItem(MATERIALS_KEY) ?? "null"));
-    if (list) return list;
+    if (list) {
+      const version = Number(localStorage.getItem(MATERIALS_VERSION_KEY) ?? 0);
+      if (version >= MATERIALS_VERSION) return list;
+      // Migration : on complète avec les palettes livrées manquantes
+      const known = new Set(list.map((m) => m.id));
+      const merged = [
+        ...list,
+        ...BUILTIN_PALETTES.filter((m) => !known.has(m.id)).map((m) => ({ ...m, colors: [...m.colors] })),
+      ];
+      saveMaterials(merged);
+      return merged;
+    }
   } catch {
     /* stockage refusé ou contenu illisible */
   }
-  return DEFAULT_MATERIALS.map((m) => ({ ...m, colors: [...m.colors] }));
+  return defaultMaterials();
 }
 
 export function saveMaterials(materials: Material[]) {
   try {
     localStorage.setItem(MATERIALS_KEY, JSON.stringify(materials));
+    localStorage.setItem(MATERIALS_VERSION_KEY, String(MATERIALS_VERSION));
   } catch {
     /* ignore */
   }

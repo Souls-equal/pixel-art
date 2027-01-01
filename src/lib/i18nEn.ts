@@ -509,4 +509,10 @@ export const EN: Record<string, string> = {
     "{n} states for this item — open the arrow to pick the frame",
   "Item « {item} », état « {state} » appliqué : {files}":
     "Item “{item}”, state “{state}” applied: {files}",
+  "Couleurs classiques": "Classic colours",
+  "Déplier ou replier les couleurs classiques": "Expand or collapse the classic colours",
+  "Revenir aux palettes livrées avec l'app": "Back to the palettes shipped with the app",
+  "Les palettes d'origine sont rétablies": "The original palettes are restored",
+  "Le crayon ouvre les cinq tons d'une palette : renommez-la, changez-les, créez-en d'autres. Tout est enregistré dans ce navigateur.":
+    "The pencil opens a palette's five shades: rename it, change them, create more. Everything is stored in this browser.",
 };
