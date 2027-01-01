@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeftRight,
   Check,
   Download,
   FileBox,
@@ -37,6 +38,7 @@ import {
   saveArtwork,
   saveFolder,
   textureNameOf,
+  toggleNameFormat,
   type Artwork,
   type Folder,
 } from "../lib/library";
@@ -832,24 +834,40 @@ export default function LibraryDialog({
                         </label>
                         <label className="min-w-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
                           {t("Modèle .glb")}
-                          <input
-                            type="text"
-                            value={art.modelName ?? ""}
-                            placeholder={art.name}
-                            spellCheck={false}
-                            aria-label={t("Nom du modèle (.glb)")}
-                            title={t("Nom du fichier .glb dans le pack (vide : le nom de la création)")}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              setItems((prev) =>
-                                (prev ?? []).map((a) =>
-                                  a.id === art.id ? { ...a, modelName: value } : a
-                                )
-                              );
-                            }}
-                            onBlur={(e) => void setFileNames(art, { modelName: e.target.value })}
-                            className={cn(inputClass, "mt-0.5 h-7 min-w-0 px-1.5 text-[11px]")}
-                          />
+                          <span className="relative mt-0.5 block">
+                            <input
+                              type="text"
+                              value={art.modelName ?? ""}
+                              placeholder={art.name}
+                              spellCheck={false}
+                              aria-label={t("Nom du modèle (.glb)")}
+                              title={t("Nom du fichier .glb dans le pack (vide : le nom de la création)")}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                setItems((prev) =>
+                                  (prev ?? []).map((a) =>
+                                    a.id === art.id ? { ...a, modelName: value } : a
+                                  )
+                                );
+                              }}
+                              onBlur={(e) => void setFileNames(art, { modelName: e.target.value })}
+                              className={cn(inputClass, "h-7 min-w-0 px-1.5 pr-6 text-[11px]")}
+                            />
+                            <button
+                              type="button"
+                              aria-label={t("Changer le format du nom du modèle")}
+                              title={t("Changer le format : {name}", {
+                                name: `${toggleNameFormat(modelNameOf(art))}.glb`,
+                              })}
+                              onClick={() => {
+                                const next = toggleNameFormat(modelNameOf(art));
+                                void setFileNames(art, { modelName: next });
+                              }}
+                              className="absolute right-0.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-lime-300"
+                            >
+                              <ArrowLeftRight className="h-3 w-3" />
+                            </button>
+                          </span>
                         </label>
                       </div>
 
