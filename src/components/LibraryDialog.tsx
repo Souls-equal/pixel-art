@@ -20,6 +20,7 @@ import {
 import { exportPng, type Snapshot } from "../lib/art";
 import { autoThickness } from "../lib/relief";
 import { buildPack, packSources } from "../lib/pack";
+import { loadPackModels, savePackModels } from "../lib/storage";
 import type { BloxdItem, BloxdVariant } from "../lib/bloxdItems";
 import ItemPicker from "./ItemPicker";
 import { buildModel, encodeGlb, type Thickness } from "../lib/model3d";
@@ -185,6 +186,8 @@ export default function LibraryDialog({
   /** Dossier racine de l'archive du pack de textures */
   const [packName, setPackName] = useState("pixel-studio-pack");
   const [packBusy, setPackBusy] = useState(false);
+  /** Inclure les modèles `.glb` : sinon Bloxd garde les siens */
+  const [packModels, setPackModels] = useState(loadPackModels);
 
   useEffect(() => {
     const dialog = dialogRef.current!;
@@ -449,20 +452,40 @@ export default function LibraryDialog({
           ? { id: editingId, doc: current, thickness: currentThickness }
           : null
       );
-      const report = await buildPack(sources, { packName, colors: "texture", cull: true });
+      const report = await buildPack(sources, {
+        packName,
+        colors: "texture",
+        cull: true,
+        models: packModels,
+      });
       saveBlob(report.blob, `${fileSafeName(packName, "pixel-studio-pack")}.zip`);
+
+      // Ce qui n'a pas de modèle : trop lourd pour Bloxd, vide ou trop dense
+      const loose = report.heavy + report.skipped;
+      const notes: string[] = [];
+      if (report.heavy > 0) {
+        notes.push(
+          t("({n} modèle{s} de plus de 4 Mio laissé{s} à Bloxd : le jeu les refuse)", {
+            n: report.heavy,
+            s: report.heavy > 1 ? "s" : "",
+          })
+        );
+      }
+      if (report.skipped > 0) {
+        notes.push(
+          t("({n} création{s} en texture seule : sans volume ou trop dense{s})", {
+            n: report.skipped,
+            s: report.skipped > 1 ? "s" : "",
+          })
+        );
+      }
       notify(
-        report.skipped > 0
-          ? t("Pack .zip : {textures} textures, {models} modèles, {skipped} création{s} en texture seule (sans volume ou trop dense)", {
-              textures: report.textures,
-              models: report.models,
-              skipped: report.skipped,
-              s: report.skipped > 1 ? "s" : "",
-            })
+        (!packModels
+          ? t("Pack .zip : {textures} textures, sans modèles .glb", { textures: report.textures })
           : t("Pack .zip : {textures} textures et {models} modèles prêts pour Bloxd", {
               textures: report.textures,
               models: report.models,
-            })
+            })) + (loose > 0 && packModels ? " " + notes.join(" ") : "")
       );
     } finally {
       setPackBusy(false);
@@ -735,6 +758,24 @@ export default function LibraryDialog({
                   aria-label={t("Dossier racine de l'archive")}
                   className={cn(inputClass, "h-7 w-40 text-xs")}
                 />
+              </label>
+              <label
+                className="flex items-center gap-1.5 text-zinc-400"
+                title={t(
+                  "Bloxd refuse les modèles de plus de 4 Mio et, pour les blocs, ses modèles par défaut sont souvent plus jolis : décochez pour n'exporter que les textures."
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={packModels}
+                  onChange={(e) => {
+                    setPackModels(e.target.checked);
+                    savePackModels(e.target.checked);
+                  }}
+                  aria-label={t("Inclure les modèles .glb dans le pack")}
+                  className="h-3.5 w-3.5 accent-lime-400"
+                />
+                {t("Modèles .glb")}
               </label>
               <span className="text-zinc-500">
                 {selected.size > 0
