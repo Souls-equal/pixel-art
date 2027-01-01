@@ -225,47 +225,46 @@ deux créations qui tomberaient sur le même fichier reçoivent un suffixe `-2`,
 `-3`… dans l'archive.
 
 **Recherche d'item Bloxd.** Sous les deux champs, un champ de recherche
-(`Item Bloxd (AK-47…)`) propose les noms du pack par défaut de
-[`Bloxdy/texture-packs`](https://github.com/Bloxdy/texture-packs) : 2 074
-textures `.png` et 1 382 modèles `.glb`, regroupés en **2 725 items** (736 avec
-les deux fichiers, 1 343 en texture seule, 646 en modèle seul).
+(`Item ou bloc (AK-47…)`) propose tous les noms de Bloxd :
+
+- les **1 329 items** officiels ([Item Names](https://bloxd.io/docs/item-names)) ;
+- les **1 641 blocs** officiels ([Block Names](https://bloxd.io/docs/block-names)) ;
+- les fichiers du pack par défaut de
+  [`Bloxdy/texture-packs`](https://github.com/Bloxdy/texture-packs) qui n'ont
+  pas de nom officiel (1 541 noms : effets, atlas, variantes…).
+
+Soit **4 511 noms**, donc les items récents absents du pack par défaut —
+`Nova Blade`, `Nova Multitool`, `Nova Chestplate`… — sont bien là.
 
 La recherche ignore la casse, les espaces et les tirets (`ak47` trouve `AK-47`)
 et accepte aussi bien le nom de la texture que celui du modèle
-(`wooden_sword` comme `Wood Sword`). Les flèches et Entrée parcourent la liste,
-et chaque suggestion porte un badge `png` et/ou `glb` selon les fichiers qui
-existent réellement.
+(`wooden_sword` comme `Wood Sword`). Les items et blocs officiels passent avant
+les simples fichiers du pack. Les flèches et Entrée parcourent la liste, chaque
+suggestion porte un badge `bloc` pour les blocs et `png` / `glb` selon les
+fichiers réellement présents dans le pack.
 
-Choisir un item **remplace** les deux noms par ceux du pack :
+Choisir un nom **remplace** les deux valeurs :
 
-| Item choisi | Texture `.png` | Modèle `.glb` |
+| Nom choisi | Texture `.png` | Modèle `.glb` |
 |---|---|---|
 | `AK-47` | `AK-47` | `AK-47` |
 | `Wood Sword` | `wooden_sword` | `Wood Sword` |
 | `Gold Sword` | `golden_sword` | `Gold Sword` |
-| `Air Walk` (png seul) | `Air Walk` | `Air Walk` |
-| `Alchemy Table` (glb seul) | `Alchemy Table` | `Alchemy Table` |
+| `Dirt` (bloc) | `dirt` | `dirt` |
+| `Nova Blade` (hors pack) | `Nova Blade` | `Nova Blade` |
 
-L'appariement entre les deux listes se fait sur le nom normalisé, avec les
+L'appariement entre les listes se fait sur le nom normalisé, avec les
 variantes d'usage (`gold`/`golden`, `wood`/`wooden`) et les pluriels ; quand un
-item n'a pas de `.glb`, **le modèle reprend le nom de la texture** (et
+nom n'a pas de `.glb`, **le modèle reprend le nom de la texture** (et
 inversement). Les deux champs restent modifiables à la main après coup, et une
 nouvelle recherche les remplace à nouveau.
 
-La liste est embarquée dans `src/lib/bloxdItems.ts` (aucun appel réseau) ; elle
-a été relevée le 2025-12-31 via l'API GitHub sur `default/textures/` et
-`default/models/`.
-
-Le bandeau **Pack de textures (.zip)** accepte un nom de dossier racine et
-exporte **les créations cochées** — ou toute la galerie si rien n'est coché. La
-création en cours d'édition part avec son contenu à l'écran, pas la dernière
-sauvegarde automatique ; un dessin trop dense pour `MAX_BOXES` (20 000 blocs)
-part **en texture seule** et le récapitulatif annonce textures, modèles et
-créations en texture seule.
-
-L'archive est écrite sans compression (ZIP « stored », CRC-32 vérifié) : les PNG
-et les GLB sont déjà compressés, et l'app reste sans dépendance. Les `skyBoxes`
-et les CSS d'un pack ne sont pas générés.
+Les noms officiels viennent des fichiers `ITEM_NAMES.txt` et `BLOCK_NAMES.txt`
+du dépôt [`Bloxdy/code-api`](https://github.com/Bloxdy/code-api) (versions sans
+les variantes `|meta|…` et `[R]`, `[FG]`… et sans les `INTERNAL_MESH_…`) ; les
+listes de fichiers ont été relevées le 2025-12-31 via l'API GitHub sur
+`default/textures/` et `default/models/`. Tout est embarqué dans
+`src/lib/bloxdItems.ts` : aucun appel réseau.
 
 ### Dossiers et sélection de groupe
 

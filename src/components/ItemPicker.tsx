@@ -46,10 +46,10 @@ export default function ItemPicker({ onPick, className }: Props) {
           role="combobox"
           aria-expanded={open && results.length > 0}
           aria-autocomplete="list"
-          aria-label={t("Rechercher un item Bloxd")}
-          placeholder={t("Item Bloxd (AK-47…)")}
+          aria-label={t("Rechercher un item ou un bloc Bloxd")}
+          placeholder={t("Item ou bloc (AK-47…)")}
           title={t(
-            "Chercher un item du pack par défaut : le choisir remplit le nom de la texture et celui du modèle."
+            "Chercher un item ou un bloc de Bloxd : le choisir remplit le nom de la texture et celui du modèle."
           )}
           value={query}
           spellCheck={false}
@@ -120,6 +120,14 @@ export default function ItemPicker({ onPick, className }: Props) {
                 )}
               >
                 <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                {item.kind === "block" && (
+                  <span
+                    className="shrink-0 rounded bg-zinc-800 px-1 text-[9px] font-semibold uppercase text-zinc-400"
+                    title={t("Bloc")}
+                  >
+                    {t("bloc")}
+                  </span>
+                )}
                 {item.hasTexture && (
                   <span
                     className="shrink-0 rounded bg-zinc-800 px-1 text-[9px] font-semibold uppercase text-zinc-400"
