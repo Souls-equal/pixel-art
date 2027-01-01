@@ -21,6 +21,10 @@ interface PixelCanvasProps {
   thickness?: Thickness | null;
   /** Cases à mettre en évidence (aperçu de l'outil Remplacer) */
   highlight?: Uint8Array | null;
+  /** Calque de référence (modèle importé) : gris translucide sous le dessin */
+  reference?: { data: Uint8ClampedArray; width: number; height: number } | null;
+  /** Opacité du calque de référence, de 0 à 1 */
+  referenceAlpha?: number;
   /** Sélection courante (rectangle ou couleur) */
   selection?: Selection | null;
   /** Bulle affichée à côté du curseur */
@@ -51,6 +55,8 @@ export default function PixelCanvas({
   brush,
   showBrush = true,
   thickness,
+  reference = null,
+  referenceAlpha = 0.42,
   highlight = null,
   selection = null,
   note = null,
@@ -63,6 +69,7 @@ export default function PixelCanvas({
   const { t } = useI18n();
   const { width, height, pixels } = doc;
   const drawRef = useRef<HTMLCanvasElement | null>(null);
+  const referenceRef = useRef<HTMLCanvasElement | null>(null);
   const selectionRef = useRef<HTMLCanvasElement | null>(null);
   const veilRef = useRef<HTMLCanvasElement | null>(null);
   const veilDataRef = useRef<{ key: string; data: ImageData } | null>(null);
@@ -75,6 +82,20 @@ export default function PixelCanvas({
   /** Cellule réellement dans la toile : au-delà, pas de valeur à lire */
   const insideHover =
     hover && hover.x >= 0 && hover.y >= 0 && hover.x < width && hover.y < height ? hover : null;
+
+  // Calque de référence : un pixel par case, sous le dessin
+  useLayoutEffect(() => {
+    const canvas = referenceRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx || !reference) return;
+    if (reference.width !== width || reference.height !== height) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    const image = new ImageData(width, height);
+    image.data.set(reference.data);
+    ctx.putImageData(image, 0, 0);
+  }, [reference, width, height]);
 
   // Le canvas a une résolution de 1 pixel par case ; le CSS l'agrandit
   useLayoutEffect(() => {
@@ -185,6 +206,17 @@ export default function PixelCanvas({
         background: `repeating-conic-gradient(#d9d9de 0 25%, #f4f4f5 0 50%) 0 0 / ${checker}px ${checker}px`,
       }}
     >
+      {reference && (
+        <canvas
+          ref={referenceRef}
+          width={width}
+          height={height}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          style={{ opacity: referenceAlpha, ...(zoom >= 1 ? { imageRendering: "pixelated" } : {}) }}
+        />
+      )}
+
       <canvas
         ref={(el) => {
           drawRef.current = el;
