@@ -10,7 +10,6 @@ import {
 import {
   Box,
   Check,
-  Download,
   Grid3x3,
   ImagePlus,
   Languages,
@@ -35,7 +34,6 @@ import {
   MAX_SIZE,
   TEMPLATES,
   clamp,
-  exportPng,
   floodFill,
   countValue,
   outlinePixels,
@@ -63,10 +61,8 @@ import {
   defaultThickness,
   MIN_THICKNESS,
   normalizeThickness,
-  encodeGlb,
   resizeThickness,
   sameThickness,
-  type ModelColorSource,
   type Thickness,
 } from "./lib/model3d";
 import { autoThickness, offsetThickness } from "./lib/relief";
@@ -247,9 +243,6 @@ export default function App() {
   const [recentColors, setRecentColors] = useState<string[]>([]);
   const [customColors, setCustomColors] = useState<string[]>(loadCustomColors);
 
-  const [fileName, setFileName] = useState("pixel-art");
-  const [exportBg, setExportBg] = useState<string | null>(null);
-
   /* ---------------- Modèle 3D ---------------- */
   const [mode, setMode] = useState<EditorMode>("2d");
   const [thickness, setThickness] = useState<Thickness>(() =>
@@ -258,11 +251,9 @@ export default function App() {
   /** Épaisseur appliquée par le crayon en mode 3D */
   const [brushThickness, setBrushThickness] = useState(2);
   const [cullFaces, setCullFaces] = useState(true);
-  const [modelName, setModelName] = useState("item");
   const [reliefMax, setReliefMax] = useState(5);
   /** Décalage global du relief (« Rajouter x partout »), négatif ou positif */
   const [thicknessShift, setThicknessShift] = useState(1);
-  const [modelColors, setModelColors] = useState<ModelColorSource>("texture");
 
   const [importSource, setImportSource] = useState<ImportSource | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -1042,8 +1033,6 @@ export default function App() {
     showThickness(
       normalizeThickness(art.thickness, art.width, art.height).slice() as Thickness
     );
-    setFileName(art.name);
-    setModelName(art.name);
     setLibraryOpen(false);
   };
 
@@ -1131,59 +1120,6 @@ export default function App() {
         (cropped ? " " + t("(rogné à la taille du dessin)") : "") +
         t(" — Ctrl+Z pour annuler")
     );
-  };
-
-  const exportModel = () => {
-    const doc = docRef.current;
-    let map = thicknessRef.current;
-    const flat = !map.some((t) => t > 0);
-    if (flat) {
-      // Un modèle sans volume ne produirait rien : on bombe d'office
-      map = autoThickness(doc, { max: reliefMax });
-      record(scene());
-      showThickness(map);
-    }
-    const mesh = buildModel(doc, map, { cull: cullFaces });
-    if (mesh.stats.boxes === 0) {
-      notify(t("Aucun pixel extrudé : choisissez une épaisseur et cliquez sur la grille"), true);
-      return;
-    }
-    const base = modelName.trim().replace(/\.glb$/i, "").replace(/[\\/:*?"<>|]/g, "-");
-    const glb = encodeGlb(mesh, base || "modele", { colors: modelColors });
-    const blob = new Blob([glb], { type: "model/gltf-binary" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${base || "modele"}.glb`;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    notify(
-      t("Modèle .glb exporté ({boxes} blocs, {triangles} triangles, 1 matériau)", {
-        boxes: mesh.stats.boxes,
-        triangles: mesh.stats.triangles,
-      })
-    );
-  };
-
-  const download = async () => {
-    const current = docRef.current;
-    const blob = await exportPng(current, exportBg);
-    if (!blob) {
-      notify(t("L'export a échoué"), true);
-      return;
-    }
-    const name = fileName.trim().replace(/\.png$/i, "").replace(/[\\/:*?"<>|]/g, "-");
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${name || "pixel-art"}.png`;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    notify(t("PNG de {w} × {h} px téléchargé", { w: current.width, h: current.height }));
   };
 
   /* ---------------- Sauvegarde ---------------- */
@@ -1488,15 +1424,6 @@ export default function App() {
             <ImagePlus className="h-4 w-4" />
             <span className="max-sm:sr-only">{t("Importer une image")}</span>
           </button>
-          <button
-            type="button"
-            onClick={download}
-            className="flex items-center gap-2 rounded-xl bg-lime-400 px-3.5 py-2 text-sm font-bold text-zinc-950 transition-colors hover:bg-lime-300"
-          >
-            <Download className="h-4 w-4" strokeWidth={2.5} />
-            <span className="max-sm:hidden">{t("Exporter en PNG")}</span>
-            <span className="sm:hidden">{t("PNG")}</span>
-          </button>
         </div>
       </header>
 
@@ -1664,14 +1591,9 @@ export default function App() {
               reliefClip={reliefClip}
               onCopyRelief={copyRelief}
               onPasteRelief={pasteRelief}
-              colorSource={modelColors}
-              onColorSourceChange={setModelColors}
               stats={modelStats}
               cull={cullFaces}
               onCullChange={setCullFaces}
-              fileName={modelName}
-              onFileNameChange={setModelName}
-              onExport={exportModel}
               onExtrudeAll={extrudeAll}
               onFlattenAll={flattenAll}
             />
@@ -1690,11 +1612,6 @@ export default function App() {
             onRemoveCustomColor={(c) => setCustomColors((prev) => prev.filter((v) => v !== c))}
             onChooseImage={chooseFile}
             onLoadTemplate={loadTemplate}
-            fileName={fileName}
-            onFileNameChange={setFileName}
-            exportBg={exportBg}
-            onExportBgChange={setExportBg}
-            onDownload={download}
           />
           )}
         </aside>
