@@ -77,7 +77,13 @@ const TOOLS: Array<{
   { id: "line", label: "Ligne", shortcut: "L", icon: Slash },
   { id: "rectangle", label: "Rectangle", shortcut: "R", icon: Square },
   { id: "circle", label: "Ellipse", shortcut: "O", icon: Circle },
-  { id: "pan", label: "Déplacer", shortcut: "H", icon: Hand },
+  {
+    id: "pan",
+    label: "Déplacer",
+    shortcut: "H",
+    icon: Hand,
+    hint: "Déplacer (H) — glissez sur la toile pour sélectionner une zone, puis glissez l'intérieur de la sélection pour la déplacer avec son contenu. Ce qui sort de la toile est perdu. Flèches : 1 px, Maj + flèches : 8 px, Ctrl+Z annule. Clic du milieu : déplacer la vue.",
+  },
 ];
 
 function ToolButton({

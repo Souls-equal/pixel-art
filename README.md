@@ -43,8 +43,16 @@ anglais, alors que `"Annuler"` seul donne « Cancel »).
 ### Outils 2D
 
 Crayon (B), Gomme (E), Pot (G), Pipette (I), **Remplacer (C)**, **Contour (T)**,
-Ligne (L), Rectangle (R), Ellipse (O), Déplacer (H). Clic droit = gomme,
+Ligne (L), Rectangle (R), Ellipse (O), **Déplacer (H)**. Clic droit = gomme,
 Alt = pipette.
+
+**Déplacer** : glissez sur la toile pour **sélectionner une zone** (cadre vert),
+puis glissez l'intérieur de la sélection pour **déplacer son contenu**. La zone
+d'origine est vidée, ce qui sort de la toile est perdu, et le relief suit les
+pixels pour que le modèle 3D reste aligné. Une seule étape d'historique par
+déplacement (Ctrl+Z), flèches du clavier pour ajuster (Maj + flèches : 8 cases),
+Échap pour lâcher la sélection. Le clic du milieu fait glisser la vue, quel que
+soit l'outil.
 
 **Remplacer** : cliquez une case — **toutes** les cases de la même couleur
 prennent la couleur du pinceau, en une seule étape d'historique (Annuler). Clic
