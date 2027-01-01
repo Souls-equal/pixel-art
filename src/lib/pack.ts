@@ -35,7 +35,16 @@ export interface PackReport {
   textures: number;
   /** Dessins sans modèle : sans volume, trop denses, ou PNG impossible */
   skipped: number;
+  /** Modèles trop lourds pour Bloxd, laissés de côté (limite de 4 Mio) */
+  heavy: number;
 }
+
+/**
+ * Taille maximale d'un modèle pour Bloxd : au-delà, le jeu refuse le fichier
+ * (« 4 models were not loaded … the limit is 4 MiB ») et garde ses modèles par
+ * défaut. On ne les écrit donc pas, plutôt que de casser le pack.
+ */
+export const MAX_MODEL_BYTES = 4 * 1024 * 1024;
 
 /** Création en cours d'édition : ses modifications ne sont pas encore enregistrées */
 export interface PackLive {
@@ -89,6 +98,14 @@ export interface PackOptions {
   cull?: boolean;
   /** Fond du PNG (`null` = transparent) */
   background?: string | null;
+  /**
+   * Écrire les modèles `.glb` : à `false`, l'archive ne contient que les
+   * textures et Bloxd garde ses modèles par défaut — souvent plus jolis pour
+   * les blocs, et jamais refusés pour leur taille.
+   */
+  models?: boolean;
+  /** Taille maximale d'un modèle (par défaut la limite de Bloxd) */
+  maxModelBytes?: number;
   /** Rendu PNG : remplaçable pour les tests */
   toPng?: (doc: Snapshot, background: string | null) => Promise<Uint8Array<ArrayBuffer> | null>;
 }
@@ -125,7 +142,10 @@ export async function buildPack(
   const textures = new Set<string>();
   const models = new Set<string>();
   const entries: ZipEntry[] = [];
+  const withModels = options.models !== false;
+  const maxModelBytes = options.maxModelBytes ?? MAX_MODEL_BYTES;
   let skipped = 0;
+  let heavy = 0;
 
   for (const source of sources) {
     const png = await toPng(source.doc, options.background ?? null);
@@ -140,14 +160,26 @@ export async function buildPack(
     );
     entries.push({ path: `${root}/textures/${textureName}.png`, data: png });
 
+    // Pack « textures seules » : Bloxd garde ses modèles par défaut
+    if (!withModels) continue;
+
     // Un dessin sans volume, ou trop dense pour MAX_BOXES, n'a pas de modèle
     const mesh = buildModel(source.doc, source.thickness, { cull: options.cull ?? true });
     if (mesh.stats.boxes === 0 || mesh.stats.truncated) {
       skipped++;
       continue;
     }
-    const modelName = uniqueName(fileSafeName(source.modelName, "model"), models, ".glb");
-    const glb = encodeGlb(mesh, modelName, { colors: options.colors ?? "texture" });
+    const base = fileSafeName(source.modelName, "model");
+    // Nom d'essai : il n'est réservé que si le modèle est finalement écrit
+    const trial = uniqueName(base, new Set(models), ".glb");
+    const glb = encodeGlb(mesh, trial, { colors: options.colors ?? "texture" });
+    // Au-delà de 4 Mio, Bloxd refuse le modèle : la texture suffit, le jeu
+    // reprend son propre modèle
+    if (glb.byteLength > maxModelBytes) {
+      heavy++;
+      continue;
+    }
+    const modelName = uniqueName(base, models, ".glb");
     entries.push({ path: `${root}/models/${modelName}.glb`, data: new Uint8Array(glb) });
   }
 
@@ -157,6 +189,7 @@ export async function buildPack(
     models: models.size,
     textures: textures.size,
     skipped,
+    heavy,
   };
 }
 

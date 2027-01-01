@@ -515,4 +515,29 @@ export const EN: Record<string, string> = {
   "Les palettes d'origine sont rétablies": "The original palettes are restored",
   "Le crayon ouvre les cinq tons d'une palette : renommez-la, changez-les, créez-en d'autres. Tout est enregistré dans ce navigateur.":
     "The pencil opens a palette's five shades: rename it, change them, create more. Everything is stored in this browser.",
+  "Blanc": "White",
+  "Orange": "Orange",
+  "Magenta": "Magenta",
+  "Bleu clair": "Light blue",
+  "Jaune": "Yellow",
+  "Lime": "Lime",
+  "Rose": "Pink",
+  "Gris": "Grey",
+  "Gris clair": "Light grey",
+  "Cyan": "Cyan",
+  "Violet": "Purple",
+  "Bleu": "Blue",
+  "Marron": "Brown",
+  "Vert": "Green",
+  "Rouge": "Red",
+  "Noir": "Black",
+  "Modèles .glb": ".glb models",
+  "Inclure les modèles .glb dans le pack": "Include the .glb models in the pack",
+  "Bloxd refuse les modèles de plus de 4 Mio et, pour les blocs, ses modèles par défaut sont souvent plus jolis : décochez pour n'exporter que les textures.":
+    "Bloxd rejects models over 4 MiB and, for blocks, its default models often look better: untick to export the textures only.",
+  "Pack .zip : {textures} textures, sans modèles .glb": "Zip pack: {textures} textures, without .glb models",
+  "({n} modèle{s} de plus de 4 Mio laissé{s} à Bloxd : le jeu les refuse)":
+    "({n} model{s} over 4 MiB left to Bloxd: the game rejects them)",
+  "({n} création{s} en texture seule : sans volume ou trop dense{s})":
+    "({n} artwork{s} as texture only: no depth, or too dense)",
 };

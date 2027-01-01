@@ -110,6 +110,27 @@ export function saveCustomColors(colors: string[]) {
   }
 }
 
+/* ---------------- Options du pack .zip ---------------- */
+
+const PACK_MODELS_KEY = "pixel-studio-pack-models";
+
+/** Le pack contient-il les modèles `.glb` ? (par défaut oui) */
+export function loadPackModels(): boolean {
+  try {
+    return localStorage.getItem(PACK_MODELS_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function savePackModels(include: boolean) {
+  try {
+    localStorage.setItem(PACK_MODELS_KEY, include ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}
+
 /* ---------------- Matériaux des variantes ---------------- */
 
 /** Version du format enregistré : la 2 a ajouté les couleurs classiques */

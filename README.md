@@ -145,6 +145,8 @@ au clair — `Blanc`, `Orange`, `Magenta`, `Bleu clair`, `Jaune`, `Lime`, `Rose`
 `Noir`. Elles se déclinent, se repassent (et s'éclaircissent) exactement comme
 les matériaux, et se mélangent à eux : un dessin en bois vire au rouge, puis au
 rouge plus clair, sans changer d'outil. Un clic sur le titre replie la grille.
+Les noms suivent la langue de l'interface (`Rouge` → `Red`, `Gris clair` →
+`Light grey`, `Marron` → `Brown`…).
 
 **Palettes modifiables** : les vingt-deux listes de tons appartiennent au joueur.
 Le crayon à droite d'une palette ouvre un éditeur — nom libre (24 caractères) et
@@ -273,6 +275,16 @@ structure attendue par un pack de textures (dossier `default` de
   textures/<nom de texture>.png   ← le pixel art à plat, 1 case = 1 pixel
   models/<nom de modèle>.glb      ← le modèle extrudé, 1 seul matériau
 ```
+
+**Sans les modèles** : la case **« Modèles .glb »** de la barre du pack décoche
+l'écriture des `.glb` — l'archive ne contient alors que `textures/…`, et Bloxd
+garde **ses propres modèles**, souvent plus jolis pour les blocs (`Stone`,
+`Smooth Stone`, `Stone Bricks`, `Messy Stone`…). Le choix est mémorisé dans le
+navigateur (`pixel-studio-pack-models`). Pratique aussi quand un modèle dépasse
+la **limite de 4 Mio** de Bloxd : au-delà, le jeu refuse le fichier et affiche
+« 4 models were not loaded … the limit is 4 MiB ». L'export applique donc la
+limite de lui-même : un modèle trop lourd n'est pas écrit, sa texture si, et le
+message final indique combien de modèles ont été laissés à Bloxd.
 
 ## Galerie des créations
 
