@@ -21,6 +21,8 @@ interface PixelCanvasProps {
   thickness?: Thickness | null;
   /** Cases à mettre en évidence (aperçu de l'outil Remplacer) */
   highlight?: Uint8Array | null;
+  /** Cases protégées des variantes de matériau (teintées en ambre) */
+  protectedCells?: Uint8Array | null;
   /** Calque de référence (modèle importé) : gris translucide sous le dessin */
   reference?: { data: Uint8ClampedArray; width: number; height: number } | null;
   /** Opacité du calque de référence, de 0 à 1 */
@@ -55,6 +57,7 @@ export default function PixelCanvas({
   brush,
   showBrush = true,
   thickness,
+  protectedCells = null,
   reference = null,
   referenceAlpha = 0.42,
   highlight = null,
@@ -74,6 +77,7 @@ export default function PixelCanvas({
   const veilRef = useRef<HTMLCanvasElement | null>(null);
   const veilDataRef = useRef<{ key: string; data: ImageData } | null>(null);
   const markRef = useRef<HTMLCanvasElement | null>(null);
+  const protectRef = useRef<HTMLCanvasElement | null>(null);
   const markDataRef = useRef<{ key: string; data: ImageData } | null>(null);
   const [innerHover, setInnerHover] = useState<{ x: number; y: number } | null>(null);
   // Le curseur peut venir de la toile (souris sur le dessin) ou du fond du
@@ -143,6 +147,24 @@ export default function PixelCanvas({
     }
     ctx.putImageData(mark, 0, 0);
   }, [highlight, width, height]);
+
+  // Zone non affectée des variantes : case ambre sur les pixels protégés
+  useLayoutEffect(() => {
+    const canvas = protectRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const image = new ImageData(width, height);
+    const data = image.data;
+    for (let i = 0; i < width * height; i++) {
+      if (!protectedCells?.[i]) continue;
+      data[i * 4] = 245;
+      data[i * 4 + 1] = 158;
+      data[i * 4 + 2] = 11;
+      data[i * 4 + 3] = 96;
+    }
+    ctx.putImageData(image, 0, 0);
+  }, [protectedCells, width, height]);
 
   /** Teinte verte translucide + contour sur les cases sélectionnées */
   useLayoutEffect(() => {
@@ -315,6 +337,16 @@ export default function PixelCanvas({
             />
           )}
         </>
+      )}
+
+      {protectedCells && (
+        <canvas
+          ref={protectRef}
+          width={width}
+          height={height}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        />
       )}
 
       {selection && (

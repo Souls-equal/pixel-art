@@ -450,4 +450,27 @@ export const EN: Record<string, string> = {
     "The selection is copied with the material's colours (shadows and highlights follow): the copy floats above the drawing, move it then apply. The original is unchanged.",
   "Variante « {material} » créée ({n} tons) — déplacez-la, puis validez (Entrée)":
     "“{material}” variant created ({n} shades) — move it, then apply (Enter)",
+  // Exceptions des variantes de matériau
+  "Couleurs conservées": "Preserved colours",
+  "Ne plus conserver {hex}": "Stop preserving {hex}",
+  "Conserver la couleur active : {hex}": "Preserve the active colour: {hex}",
+  "Conserver la couleur active": "Preserve active colour",
+  "Ne plus conserver aucune couleur": "Preserve no colour at all",
+  "Ces couleurs gardent leur teinte dans les variantes : un contour noir, une gemme ou un reflet restent tels quels.":
+    "These colours keep their shade in variants: a black outline, a gem or a highlight stay as they are.",
+  "Zone non affectée": "Unaffected area",
+  "Ne pas recolorer la zone sélectionnée": "Do not recolour the selected area",
+  "Sélectionnez d'abord une zone à protéger": "Select an area to protect first",
+  "Protéger la sélection": "Protect selection",
+  "Tout déprotéger": "Unprotect all",
+  "Sélectionnez une zone puis « Protéger la sélection » : elle garde ses couleurs dans les variantes. Les cases protégées sont teintées en ambre sur la toile.":
+    "Select an area then “Protect selection”: it keeps its colours in variants. Protected cells are tinted amber on the canvas.",
+  "{n} cases protégées — elles gardent leurs couleurs dans les variantes.":
+    "{n} protected cells — they keep their colours in variants.",
+  "Couleur {hex} conservée dans les variantes": "Colour {hex} preserved in variants",
+  "{n} cases protégées — elles garderont leurs couleurs": "{n} cells protected — they will keep their colours",
+  "Cette zone était déjà protégée": "This area was already protected",
+  "Zone non affectée effacée": "Unaffected area cleared",
+  "Plus aucune couleur conservée": "No colour is preserved anymore",
+  "({n} cases gardent leurs couleurs)": "({n} cells keep their colours)",
 };
