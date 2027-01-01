@@ -312,21 +312,18 @@ export default function LibraryDialog({
   };
 
   /**
-   * Item Bloxd choisi : on reprend le nom exact de chaque fichier quand il
-   * existe (`ak-47` / `AK-47`), sinon le nom de l'item pour les deux.
+   * Item Bloxd choisi : les deux noms sont **remplacés** par ceux du pack
+   * (`wooden_sword.png` + `Wood Sword.glb`), quelle que soit la saisie
+   * précédente. Les champs restent modifiables ensuite.
    */
   const applyItem = async (art: Artwork, item: BloxdItem) => {
-    await setFileNames(art, {
-      textureName: item.texture ?? item.name,
-      modelName: item.model ?? item.name,
-    });
-    const files = [
-      item.texture ? `textures/${item.texture}.png` : null,
-      item.model ? `models/${item.model}.glb` : null,
-    ]
-      .filter(Boolean)
-      .join(" + ");
-    notify(t("Item « {item} » appliqué : {files}", { item: item.name, files }));
+    await setFileNames(art, { textureName: item.texture, modelName: item.model });
+    notify(
+      t("Item « {item} » appliqué : {files}", {
+        item: item.name,
+        files: `textures/${item.texture}.png + models/${item.model}.glb`,
+      })
+    );
   };
 
   const downloadPng = async (art: Artwork) => {

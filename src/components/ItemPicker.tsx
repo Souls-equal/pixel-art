@@ -110,6 +110,7 @@ export default function ItemPicker({ onPick, className }: Props) {
             <li key={item.key} role="option" aria-selected={i === active}>
               <button
                 type="button"
+                title={`textures/${item.texture}.png + models/${item.model}.glb`}
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setActive(i)}
                 onClick={() => choose(item)}
@@ -119,7 +120,7 @@ export default function ItemPicker({ onPick, className }: Props) {
                 )}
               >
                 <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                {item.texture && (
+                {item.hasTexture && (
                   <span
                     className="shrink-0 rounded bg-zinc-800 px-1 text-[9px] font-semibold uppercase text-zinc-400"
                     title={t("Texture .png disponible")}
@@ -127,7 +128,7 @@ export default function ItemPicker({ onPick, className }: Props) {
                     png
                   </span>
                 )}
-                {item.model && (
+                {item.hasModel && (
                   <span
                     className="shrink-0 rounded bg-lime-400/20 px-1 text-[9px] font-semibold uppercase text-lime-300"
                     title={t("Modèle .glb disponible")}

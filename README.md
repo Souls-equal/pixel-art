@@ -221,12 +221,30 @@ deux créations qui tomberaient sur le même fichier reçoivent un suffixe `-2`,
 **Recherche d'item Bloxd.** Sous les deux champs, un champ de recherche
 (`Item Bloxd (AK-47…)`) propose les noms du pack par défaut de
 [`Bloxdy/texture-packs`](https://github.com/Bloxdy/texture-packs) : 2 074
-textures `.png` et 1 382 modèles `.glb`, soit 2 734 items. La recherche ignore
-la casse, les espaces et les tirets (`ak47` trouve `AK-47`), les flèches et
-Entrée parcourent la liste, et chaque suggestion porte un badge `png` et/ou
-`glb` selon les fichiers qui existent. Choisir un item remplit **les deux noms**
-avec l'orthographe exacte du pack quand elle est connue (`ak-47.png` mais
-`AK-47.glb`), sinon avec le nom de l'item.
+textures `.png` et 1 382 modèles `.glb`, regroupés en **2 725 items** (736 avec
+les deux fichiers, 1 343 en texture seule, 646 en modèle seul).
+
+La recherche ignore la casse, les espaces et les tirets (`ak47` trouve `AK-47`)
+et accepte aussi bien le nom de la texture que celui du modèle
+(`wooden_sword` comme `Wood Sword`). Les flèches et Entrée parcourent la liste,
+et chaque suggestion porte un badge `png` et/ou `glb` selon les fichiers qui
+existent réellement.
+
+Choisir un item **remplace** les deux noms par ceux du pack :
+
+| Item choisi | Texture `.png` | Modèle `.glb` |
+|---|---|---|
+| `AK-47` | `AK-47` | `AK-47` |
+| `Wood Sword` | `wooden_sword` | `Wood Sword` |
+| `Gold Sword` | `golden_sword` | `Gold Sword` |
+| `Air Walk` (png seul) | `Air Walk` | `Air Walk` |
+| `Alchemy Table` (glb seul) | `Alchemy Table` | `Alchemy Table` |
+
+L'appariement entre les deux listes se fait sur le nom normalisé, avec les
+variantes d'usage (`gold`/`golden`, `wood`/`wooden`) et les pluriels ; quand un
+item n'a pas de `.glb`, **le modèle reprend le nom de la texture** (et
+inversement). Les deux champs restent modifiables à la main après coup, et une
+nouvelle recherche les remplace à nouveau.
 
 La liste est embarquée dans `src/lib/bloxdItems.ts` (aucun appel réseau) ; elle
 a été relevée le 2025-12-31 via l'API GitHub sur `default/textures/` et
