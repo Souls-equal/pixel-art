@@ -211,11 +211,11 @@ Chaque carte porte **deux champs**, juste sous l'aperçu :
 - **Texture .png** → le nom du `.png` dans le pack ;
 - **Modèle .glb** → le nom du `.glb` dans le pack.
 
-La petite flèche **↔** à droite du champ **Modèle .glb** bascule le nom entre les
-deux écritures du pack : `Golden Sword` ↔ `golden_sword` (pluriel de mots,
-minuscules, espaces en tirets bas ; `AK-47` ↔ `ak-47`). La bulle annonce le nom
-visé, un champ vide part du nom de la création, et le nom de la texture n'est
-pas touché.
+Les deux champs portent une petite flèche **↔** à droite, qui bascule **son**
+nom entre les deux écritures du pack : `Golden Sword` ↔ `golden_sword`
+(minuscules, espaces en tirets bas ; `AK-47` ↔ `ak-47`). Chaque flèche ne touche
+que son propre champ, la bulle annonce le nom visé (`golden_sword.png`), et un
+champ vide part du nom de la création.
 
 Ils sont enregistrés avec la création et servent aussi aux boutons **PNG** et
 **.glb** de la carte. Laissés vides, ils reprennent le nom de la création ; ils

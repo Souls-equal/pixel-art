@@ -399,6 +399,7 @@ export const EN: Record<string, string> = {
   "Pack .zip : {textures} textures, {models} modèles, {skipped} création{s} en texture seule (sans volume ou trop dense)": "Pack .zip: {textures} textures, {models} models, {skipped} creation(s) as texture only (no volume or too dense)",
   "Pack .zip : {textures} textures et {models} modèles prêts pour Bloxd": "Pack .zip: {textures} textures and {models} models ready for Bloxd",
   "Changer le format du nom du modèle": "Change the model name format",
+  "Changer le format du nom de la texture": "Change the texture name format",
   "Changer le format : {name}": "Change the format: {name}",
   "Rechercher un item ou un bloc Bloxd": "Search for a Bloxd item or block",
   "Item ou bloc (AK-47…)": "Item or block (AK-47…)",
