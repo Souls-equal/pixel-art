@@ -11,8 +11,12 @@ export const MAX_BOXES = 20000;
 /** Une valeur par pixel : 0 = aucun volume, n = bloc de n pixels d'épaisseur */
 export type Thickness = Uint8Array<ArrayBuffer>;
 
-/** Épaisseur minimale d'un pixel coloré : le modèle n'est jamais « plat » */
-export const MIN_THICKNESS = 1;
+/**
+ * Épaisseur minimale : **0**, c'est-à-dire aucun volume. Un pixel coloré peut
+ * donc être plat, et un modèle entièrement à 0 n'a pas de `.glb` dans le pack
+ * (la texture suffit, Bloxd garde son modèle).
+ */
+export const MIN_THICKNESS = 0;
 /** Valeur d'un pixel qui n'a pas encore d'épaisseur : 1 px partout */
 export const DEFAULT_THICKNESS = 1;
 
@@ -24,16 +28,16 @@ export const defaultThickness = (width: number, height: number): Thickness =>
 export const emptyThickness = defaultThickness;
 
 /**
- * Carte d'épaisseur utilisable pour un dessin : celle fournie si elle est
- * complète et qu'elle a du volume, sinon un modèle neuf à 1 px partout
- * (les anciens dessins entièrement plats reprennent donc du volume).
+ * Carte d'épaisseur utilisable pour un dessin : celle fournie dès qu'elle a la
+ * bonne taille — **même entièrement à 0**, pour respecter un modèle volontairement
+ * plat. Un dessin qui n'en a pas (anciennes sauvegardes) repart à 1 px partout.
  */
 export function normalizeThickness(
   source: Thickness | null | undefined,
   width: number,
   height: number
 ): Thickness {
-  if (source && source.length === width * height && source.some((t) => t > 0)) return source;
+  if (source && source.length === width * height) return source;
   return defaultThickness(width, height);
 }
 

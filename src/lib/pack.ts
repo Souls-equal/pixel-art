@@ -1,7 +1,6 @@
 import { exportPng, type Snapshot } from "./art";
 import { fileSafeName, modelNameOf, textureNameOf, type Artwork } from "./library";
 import { buildModel, encodeGlb, normalizeThickness, type ModelColorSource, type Thickness } from "./model3d";
-import { autoThickness } from "./relief";
 import { createZip, type ZipEntry } from "./zip";
 
 /**
@@ -37,6 +36,10 @@ export interface PackReport {
   skipped: number;
   /** Modèles trop lourds pour Bloxd, laissés de côté (limite de 4 Mio) */
   heavy: number;
+  /** Créations entièrement à 0 px d'épaisseur : texture seule, pas de modèle */
+  flat: number;
+  /** Créations sans nom (aucun fichier à écrire), ignorées */
+  unnamed: number;
 }
 
 /**
@@ -53,18 +56,17 @@ export interface PackLive {
   thickness: Thickness;
 }
 
-/** Un dessin prêt pour le pack : volume déduit s'il manque */
+/**
+ * Un dessin prêt pour le pack. L'épaisseur est prise **telle quelle** : un
+ * modèle volontairement plat (0 px partout) reste plat, il n'aura simplement
+ * pas de `.glb`.
+ */
 const sourceOf = (
   doc: Snapshot,
   map: Thickness,
   modelName: string,
   textureName: string
-): PackSource => ({
-  modelName,
-  textureName,
-  doc,
-  thickness: map.some((v) => v > 0) ? map : autoThickness(doc, { max: 5 }),
-});
+): PackSource => ({ modelName, textureName, doc, thickness: map });
 
 /**
  * Créations retenues pour le pack, dans l'ordre de la galerie.
@@ -106,6 +108,11 @@ export interface PackOptions {
   models?: boolean;
   /** Taille maximale d'un modèle (par défaut la limite de Bloxd) */
   maxModelBytes?: number;
+  /**
+   * Ignorer les créations qui n'ont **aucun nom** (ni texture, ni modèle) :
+   * elles donneraient `texture.png` / `model.glb` et rien d'exploitable.
+   */
+  skipUnnamed?: boolean;
   /** Rendu PNG : remplaçable pour les tests */
   toPng?: (doc: Snapshot, background: string | null) => Promise<Uint8Array<ArrayBuffer> | null>;
 }
@@ -144,10 +151,19 @@ export async function buildPack(
   const entries: ZipEntry[] = [];
   const withModels = options.models !== false;
   const maxModelBytes = options.maxModelBytes ?? MAX_MODEL_BYTES;
+  const skipUnnamed = options.skipUnnamed !== false;
   let skipped = 0;
   let heavy = 0;
+  let flat = 0;
+  let unnamed = 0;
 
   for (const source of sources) {
+    // Sans nom, rien à écrire : on ne fabrique pas de `texture.png` anonyme
+    if (skipUnnamed && !source.textureName.trim() && !source.modelName.trim()) {
+      unnamed++;
+      continue;
+    }
+
     const png = await toPng(source.doc, options.background ?? null);
     if (!png) {
       skipped++;
@@ -162,6 +178,12 @@ export async function buildPack(
 
     // Pack « textures seules » : Bloxd garde ses modèles par défaut
     if (!withModels) continue;
+
+    // Modèle entièrement plat : aucune case n'a de volume, donc pas de `.glb`
+    if (!source.thickness.some((value) => value > 0)) {
+      flat++;
+      continue;
+    }
 
     // Un dessin sans volume, ou trop dense pour MAX_BOXES, n'a pas de modèle
     const mesh = buildModel(source.doc, source.thickness, { cull: options.cull ?? true });
@@ -190,6 +212,8 @@ export async function buildPack(
     textures: textures.size,
     skipped,
     heavy,
+    flat,
+    unnamed,
   };
 }
 

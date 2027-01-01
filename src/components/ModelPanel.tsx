@@ -1,6 +1,6 @@
 import { Box, ClipboardPaste, Copy, Layers, Plus, Sparkles, TriangleAlert } from "lucide-react";
 import type { ResizeMode } from "../lib/art";
-import { MAX_THICKNESS, type ModelMesh } from "../lib/model3d";
+import { MAX_THICKNESS, MIN_THICKNESS, type ModelMesh } from "../lib/model3d";
 import type { ReliefStamp } from "../lib/reliefClipboard";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
@@ -9,7 +9,7 @@ import ReferencePanel, { type ReferenceLayer } from "./ReferencePanel";
 import ZoneSizeForm from "./ZoneSizeForm";
 import { Section, Slider, Toggle, buttonClass } from "./ui";
 
-const PRESETS = [1, 2, 3, 4, 6, 8];
+const PRESETS = [0, 1, 2, 3, 4, 6, 8];
 
 interface Props {
   width: number;
@@ -77,12 +77,12 @@ export default function ModelPanel({
         <Slider
           label={t("Épaisseur")}
           display={`${thickness} px`}
-          min={1}
+          min={MIN_THICKNESS}
           max={MAX_THICKNESS}
           value={thickness}
           onChange={onThicknessChange}
         />
-        <div className="mt-2 grid grid-cols-6 gap-1.5">
+        <div className="mt-2 grid grid-cols-7 gap-1.5">
           {PRESETS.map((n) => (
             <button
               key={n}
@@ -100,9 +100,10 @@ export default function ModelPanel({
           ))}
         </div>
         <p className="mt-3 text-xs leading-relaxed text-zinc-400">{t("Cliquez ou glissez sur la grille pour donner cette épaisseur aux pixels. Le volume est centré : 3 px donnent un bloc de −1,5 à +1,5.")}</p>
+        <p className="mt-2 rounded-lg bg-zinc-950 px-3 py-2 text-xs leading-relaxed text-zinc-400">{t("À 0 px, le pixel n'a plus de volume ; un modèle entièrement à 0 n'est pas exporté en .glb (la texture suffit).")}</p>
         <ul className="mt-2 space-y-1 text-xs text-zinc-500">
           <li>{t("· Crayon : applique l'épaisseur choisie")}</li>
-          <li>{t("· Gomme (ou clic droit) : remet l'épaisseur minimale (1 px)")}</li>
+          <li>{t("· Gomme (ou clic droit) : met l'épaisseur à 0 px, le pixel devient plat")}</li>
           <li>{t("· Pot : remplit une zone contiguë")}</li>
           <li>{t("· Pipette : récupère l'épaisseur d'un pixel")}</li>
         </ul>
@@ -237,9 +238,9 @@ export default function ModelPanel({
           <button type="button" onClick={onExtrudeAll} className={cn(buttonClass, "text-xs")}>
             <Layers className="h-4 w-4" />{t("Tout extruder")}</button>
           <button type="button" onClick={onFlattenAll} className={cn(buttonClass, "text-xs")}>
-            <Box className="h-4 w-4" />{t("Tout aplatir (1 px)")}</button>
+            <Box className="h-4 w-4" />{t("Tout aplatir (0 px)")}</button>
         </div>
-        <p className="mt-2 text-xs text-zinc-500">{t("« Tout extruder » applique {n} px à tous les pixels colorés ; « Tout aplatir » ramène tout le modèle à 1 px.", { n: thickness })}</p>
+        <p className="mt-2 text-xs text-zinc-500">{t("« Tout extruder » applique {n} px à tous les pixels colorés ; « Tout aplatir » ramène tout le modèle à 0 px, sans volume.", { n: thickness })}</p>
       </Section>
 
     </div>

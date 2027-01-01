@@ -208,8 +208,8 @@ dessin (il mange alors le bord) plutôt qu'autour. Une seule étape d'historique
 **Rajouter x px partout** (positif ou négatif) : gonfle ou amincit **tout** le
 relief d'un coup — chaque pixel coloré gagne (ou perd) le même nombre de pixels
 d'épaisseur, sans toucher au dessin. Le décalage reste affiché, donc un second
-clic en rajoute encore ; les valeurs restent bornées entre **1 px** (le minimum)
-et 16 px, et un message précise combien de cases ont buté sur la limite. Une
+clic en rajoute encore ; les valeurs restent bornées entre **0 px** (aucun
+volume) et 16 px, et un message précise combien de cases ont buté sur la limite. Une
 seule étape d'historique (Ctrl+Z).
 
 **Copier / coller le relief** : dans le panneau 3D, « Copier » prend le volume
@@ -226,10 +226,14 @@ changement de dessin (galerie, import, nouvelle taille de zone).
 en volume (pack de textures, items Minecraft, props…).
 
 1. Choisir une **épaisseur** dans le panneau de droite.
-2. Cliquer / glisser sur la grille : chaque pixel prend cette épaisseur. Par
-   défaut le modèle entier est à **1 px** : un pixel coloré a toujours du volume,
-   et la gomme d'épaisseur (clic droit) ramène à ce minimum, jamais à zéro. Les
-   dessins enregistrés entièrement plats reprennent aussi 1 px au chargement.
+2. Cliquer / glisser sur la grille : chaque pixel prend cette épaisseur. Un
+   dessin neuf part à **1 px** partout, mais l'épaisseur descend jusqu'à **0 px** :
+   le curseur accepte 0, la gomme d'épaisseur (clic droit) met la case à plat et
+   « Tout aplatir (0 px) » vide tout le volume. À 0 px, le pixel reste coloré
+   mais n'a plus de volume, et un modèle **entièrement à 0 n'est pas exporté**
+   (ni dans le pack, ni en `.glb` seul) : la texture suffit, Bloxd garde son
+   modèle. Une carte d'épaisseur enregistrée est respectée telle quelle au
+   chargement, même si elle est toute à zéro.
    Les volumes sont **centrés** sur le plan de l'image — 3 px d'épaisseur donnent
    un bloc de −1,5 à +1,5, 1 px donne un bloc de −0,5 à +0,5. On peut donc donner
    des épaisseurs différentes à différents pixels.
@@ -285,6 +289,12 @@ la **limite de 4 Mio** de Bloxd : au-delà, le jeu refuse le fichier et affiche
 « 4 models were not loaded … the limit is 4 MiB ». L'export applique donc la
 limite de lui-même : un modèle trop lourd n'est pas écrit, sa texture si, et le
 message final indique combien de modèles ont été laissés à Bloxd.
+
+**Ce qui n'est pas exporté** : les modèles **entièrement à 0 px** d'épaisseur
+(aucun volume : la texture part seule) et les créations **sans nom** (ni nom de
+texture ni nom de modèle : rien à nommer, l'archive les ignore). Le message
+final compte séparément ces créations, celles laissées à Bloxd pour leur poids
+et celles sans volume ou trop denses.
 
 ## Galerie des créations
 

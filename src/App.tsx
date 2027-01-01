@@ -59,7 +59,6 @@ import {
   MAX_THICKNESS,
   buildModel,
   emptyThickness,
-  defaultThickness,
   MIN_THICKNESS,
   normalizeThickness,
   resizeThickness,
@@ -1014,7 +1013,7 @@ export default function App() {
 
     const erase = tool === "eraser" || e.button === 2;
     if (!erase && layer === "color") rememberColor();
-    // En 2D on efface (transparent = 0) ; en 3D on revient à l'épaisseur minimale
+    // En 2D on efface (transparent = 0) ; en 3D on met l'épaisseur minimale (0 = plat)
     const value =
       layer === "thickness" ? (erase ? MIN_THICKNESS : brushThickness) : erase ? 0 : hexToPixel(color);
 
@@ -1422,8 +1421,13 @@ export default function App() {
     if (thicknessRef.current.every((t) => t === MIN_THICKNESS)) return;
     if (floatRef.current) acceptFloat(true);
     record(scene());
-    showThickness(defaultThickness(docRef.current.width, docRef.current.height));
-    notify(t("Modèle remis à l'épaisseur minimale ({n} px)", { n: MIN_THICKNESS }));
+    const { width, height } = docRef.current;
+    showThickness(new Uint8Array(width * height).fill(MIN_THICKNESS) as Thickness);
+    notify(
+      t("Modèle aplati à {n} px : plus aucun volume, donc pas de .glb dans le pack", {
+        n: MIN_THICKNESS,
+      })
+    );
   };
 
   /** Charge une création dans l'éditeur : pixel art + épaisseurs, avec retour possible */
