@@ -19,6 +19,8 @@ import {
 import { exportPng, type Snapshot } from "../lib/art";
 import { autoThickness } from "../lib/relief";
 import { buildPack, packSources } from "../lib/pack";
+import type { BloxdItem } from "../lib/bloxdItems";
+import ItemPicker from "./ItemPicker";
 import { buildModel, encodeGlb, type Thickness } from "../lib/model3d";
 import {
   artworkFrom,
@@ -307,6 +309,24 @@ export default function LibraryDialog({
     // Le champ est déjà à jour dans `items` : on enregistre quand même sur disque
     setItems((prev) => (prev ?? []).map((a) => (a.id === art.id ? next : a)));
     await saveArtwork(next);
+  };
+
+  /**
+   * Item Bloxd choisi : on reprend le nom exact de chaque fichier quand il
+   * existe (`ak-47` / `AK-47`), sinon le nom de l'item pour les deux.
+   */
+  const applyItem = async (art: Artwork, item: BloxdItem) => {
+    await setFileNames(art, {
+      textureName: item.texture ?? item.name,
+      modelName: item.model ?? item.name,
+    });
+    const files = [
+      item.texture ? `textures/${item.texture}.png` : null,
+      item.model ? `models/${item.model}.glb` : null,
+    ]
+      .filter(Boolean)
+      .join(" + ");
+    notify(t("Item « {item} » appliqué : {files}", { item: item.name, files }));
   };
 
   const downloadPng = async (art: Artwork) => {
@@ -835,6 +855,11 @@ export default function LibraryDialog({
                           />
                         </label>
                       </div>
+
+                      <ItemPicker
+                        className="mt-1"
+                        onPick={(item) => void applyItem(art, item)}
+                      />
 
                       <p className="mt-1 flex flex-wrap items-center gap-1 px-1 text-[11px] tabular-nums text-zinc-500">
                         {art.width} × {art.height} px · {dateLabel(art.updatedAt, lang === "en" ? "en-GB" : "fr-FR")}
