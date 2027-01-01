@@ -46,13 +46,33 @@ Crayon (B), Gomme (E), Pot (G), Pipette (I), **Remplacer (C)**, **Contour (T)**,
 Ligne (L), Rectangle (R), Ellipse (O), **Déplacer (H)**. Clic droit = gomme,
 Alt = pipette.
 
-**Déplacer** : glissez sur la toile pour **sélectionner une zone** (cadre vert),
-puis glissez l'intérieur de la sélection pour **déplacer son contenu**. La zone
-d'origine est vidée, ce qui sort de la toile est perdu, et le relief suit les
-pixels pour que le modèle 3D reste aligné. Une seule étape d'historique par
-déplacement (Ctrl+Z), flèches du clavier pour ajuster (Maj + flèches : 8 cases),
-Échap pour lâcher la sélection. Le clic du milieu fait glisser la vue, quel que
-soit l'outil.
+**Déplacer** : glissez sur la toile pour **sélectionner une zone** (cases
+teintées en vert), puis glissez l'intérieur de la sélection pour **déplacer son
+contenu**. La zone d'origine est vidée, ce qui sort de la toile est perdu, et le
+relief suit les pixels pour que le modèle 3D reste aligné. Une seule étape
+d'historique par déplacement (Ctrl+Z), flèches du clavier pour ajuster
+(Maj + flèches : 8 cases), Échap pour lâcher la sélection. **Ctrl + clic**
+sélectionne directement une couleur. Le clic du milieu fait glisser la vue,
+quel que soit l'outil.
+
+**Par couleur (K)** : un clic sélectionne **toutes les cases de la même
+couleur**, même celles qui ne se touchent pas — pratique pour recolorer une
+arme, isoler un contour ou déplacer tous les reflets d'un coup.
+
+La **barre de sélection** apparaît au-dessus de la toile :
+
+- **Copier** (Ctrl+C), **Couper** (Ctrl+X), **Dupliquer** (Ctrl+D, la copie se
+  pose une case plus loin et l'original reste en place), **Suppr.** (Suppr ou
+  Retour arrière) ;
+- **Coller** (Ctrl+V) se fait **devant** (les pixels collés recouvrent le
+  dessin) ou **derrière** (ils ne remplissent que les cases transparentes) :
+  le bouton bascule entre les deux, et la barre reste affichée même sans
+  sélection tant qu'il y a quelque chose dans le presse-papiers.
+
+Le presse-papiers **survit au changement de dessin** : copiez une zone dans une
+création, ouvrez-en une autre (galerie, import, nouvelle taille de zone) et
+collez-la — devant pour l'incruster, derrière pour la glisser sous le dessin
+existant. Un collage ordinaire est une seule étape d'historique (Ctrl+Z).
 
 **Remplacer** : cliquez une case — **toutes** les cases de la même couleur
 prennent la couleur du pinceau, en une seule étape d'historique (Annuler). Clic

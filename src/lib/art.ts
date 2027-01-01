@@ -12,7 +12,8 @@ export type Tool =
   | "circle"
   | "replace"
   | "outline"
-  | "pan";
+  | "pan"
+  | "wand";
 
 /**
  * Une valeur par pixel, dans l'ordre mémoire RGBA attendu par ImageData.
