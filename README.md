@@ -218,6 +218,20 @@ nettoie les caractères interdits mais garde les espaces (`Air Walk.png`), et
 deux créations qui tomberaient sur le même fichier reçoivent un suffixe `-2`,
 `-3`… dans l'archive.
 
+**Recherche d'item Bloxd.** Sous les deux champs, un champ de recherche
+(`Item Bloxd (AK-47…)`) propose les noms du pack par défaut de
+[`Bloxdy/texture-packs`](https://github.com/Bloxdy/texture-packs) : 2 074
+textures `.png` et 1 382 modèles `.glb`, soit 2 734 items. La recherche ignore
+la casse, les espaces et les tirets (`ak47` trouve `AK-47`), les flèches et
+Entrée parcourent la liste, et chaque suggestion porte un badge `png` et/ou
+`glb` selon les fichiers qui existent. Choisir un item remplit **les deux noms**
+avec l'orthographe exacte du pack quand elle est connue (`ak-47.png` mais
+`AK-47.glb`), sinon avec le nom de l'item.
+
+La liste est embarquée dans `src/lib/bloxdItems.ts` (aucun appel réseau) ; elle
+a été relevée le 2025-12-31 via l'API GitHub sur `default/textures/` et
+`default/models/`.
+
 Le bandeau **Pack de textures (.zip)** accepte un nom de dossier racine et
 exporte **les créations cochées** — ou toute la galerie si rien n'est coché. La
 création en cours d'édition part avec son contenu à l'écran, pas la dernière

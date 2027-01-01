@@ -398,4 +398,13 @@ export const EN: Record<string, string> = {
   "Aucune création à exporter": "No creation to export",
   "Pack .zip : {textures} textures, {models} modèles, {skipped} création{s} en texture seule (sans volume ou trop dense)": "Pack .zip: {textures} textures, {models} models, {skipped} creation(s) as texture only (no volume or too dense)",
   "Pack .zip : {textures} textures et {models} modèles prêts pour Bloxd": "Pack .zip: {textures} textures and {models} models ready for Bloxd",
+  "Rechercher un item Bloxd": "Search for a Bloxd item",
+  "Item Bloxd (AK-47…)": "Bloxd item (AK-47…)",
+  "Chercher un item du pack par défaut : le choisir remplit le nom de la texture et celui du modèle.": "Look up an item from the default pack: picking it fills in both the texture and the model names.",
+  "Effacer la recherche": "Clear the search",
+  "Items Bloxd": "Bloxd items",
+  "Texture .png disponible": ".png texture available",
+  "Modèle .glb disponible": ".glb model available",
+  "Aucun item ne correspond": "No matching item",
+  "Item « {item} » appliqué : {files}": "Item “{item}” applied: {files}",
 };
