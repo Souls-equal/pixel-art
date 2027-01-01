@@ -99,6 +99,7 @@ import {
   type PasteMode,
   type Selection,
 } from "./lib/selection";
+import { recolorFragment, type Material } from "./lib/materials";
 import {
   clampFragment,
   fragmentSelection,
@@ -501,6 +502,48 @@ export default function App() {
     setFloat({ ...current, fragment: turned });
     setSelection(fragmentSelection(turned));
     notify(t(TRANSFORM_LABELS[op]));
+  };
+
+  /**
+   * « Variante de matériau » : copie la sélection à côté de l'original, avec les
+   * couleurs du matériau choisi. La copie flotte (rien n'est écrasé) et garde le
+   * relief, on la déplace puis on la valide.
+   */
+  const createVariant = (material: Material) => {
+    const sel = selection;
+    if (!sel) {
+      notify(t("Sélectionnez d'abord une zone à décliner"), true);
+      return;
+    }
+    if (floatRef.current) acceptFloat(true);
+    const before = scene();
+    const fragment = copySelection(before.doc, before.thickness, sel);
+    if (fragmentCount(fragment) === 0) {
+      notify(t("La sélection est vide : rien à décliner"), true);
+      return;
+    }
+    const recolored = recolorFragment(fragment, material);
+    const { width, height } = before.doc;
+    // La copie se pose à côté de l'original : à droite s'il y a la place, sinon en dessous
+    let x = sel.x + sel.w + 1;
+    let y = sel.y;
+    if (x + recolored.fragment.w > width) {
+      x = sel.x;
+      y = sel.y + sel.h + 1;
+    }
+    if (y + recolored.fragment.h > height) {
+      x = clamp(sel.x, 0, Math.max(0, width - recolored.fragment.w));
+      y = clamp(sel.y, 0, Math.max(0, height - recolored.fragment.h));
+    }
+    const placed: Fragment = { ...recolored.fragment, x, y };
+    setFloat({ fragment: placed, mode: "front" });
+    setSelection(fragmentSelection(placed));
+    notify(
+      t("Variante « {material} » créée ({n} tons) — déplacez-la, puis validez (Entrée)", {
+        material: t(material.name),
+        n: recolored.shades,
+      })
+    );
   };
 
   /** Miroir / rotation : l'objet collé d'abord, sinon le contenu de la sélection */
@@ -1622,6 +1665,10 @@ export default function App() {
   /* ---------------- Rendu ---------------- */
 
   const chooseFile = () => fileInputRef.current?.click();
+  const materialVariants = {
+    ready: selection !== null,
+    onCreate: createVariant,
+  };
   const referenceLayer = {
     name: referenceName,
     triangles: referenceTriangles,
@@ -1907,6 +1954,7 @@ export default function App() {
               onExtrudeAll={extrudeAll}
               onFlattenAll={flattenAll}
               reference={referenceLayer}
+              variants={materialVariants}
             />
           ) : (
           <SidePanel
@@ -1924,6 +1972,7 @@ export default function App() {
             onChooseImage={chooseFile}
             onLoadTemplate={loadTemplate}
             reference={referenceLayer}
+            variants={materialVariants}
           />
           )}
         </aside>

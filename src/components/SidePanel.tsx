@@ -9,8 +9,10 @@ import {
   type ArtTemplate,
   type ResizeMode,
 } from "../lib/art";
+import type { Material } from "../lib/materials";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../utils/cn";
+import MaterialPanel from "./MaterialPanel";
 import ReferencePanel, { type ReferenceLayer } from "./ReferencePanel";
 import ZoneSizeForm from "./ZoneSizeForm";
 import { ColorWell, Section, buttonClass, inputClass } from "./ui";
@@ -101,6 +103,8 @@ interface SidePanelProps {
   onLoadTemplate: (t: ArtTemplate) => void;
   /** Calque de référence importé (modèle `.glb` en fond gris translucide) */
   reference: ReferenceLayer;
+  /** Variantes de matériau : une copie flottante aux couleurs du matériau */
+  variants: { ready: boolean; onCreate: (material: Material) => void };
 }
 
 export default function SidePanel(props: SidePanelProps) {
@@ -131,6 +135,8 @@ export default function SidePanel(props: SidePanelProps) {
       </Section>
 
       <ReferencePanel {...props.reference} />
+
+      <MaterialPanel {...props.variants} />
 
       <Section title={t("Couleur")}>
         <div className="flex items-center gap-3">

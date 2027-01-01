@@ -435,4 +435,19 @@ export const EN: Record<string, string> = {
   "devant": "in front",
   "Copie créée — déplacez-la, puis validez (Entrée)": "Copy created — move it, then apply (Enter)",
   "Objet collé déplacé ({dx}, {dy}) px — Entrée pour valider": "Pasted object moved ({dx}, {dy}) px — Enter to apply",
+  // Variantes de matériau (copie flottante recolorée)
+  "Variantes de matériau": "Material variants",
+  "Bois": "Wood",
+  "Pierre": "Stone",
+  "Fer": "Iron",
+  "Or": "Gold",
+  "Diamant": "Diamond",
+  "Pierre de lune": "Moonstone",
+  "Copier la sélection aux couleurs : {material}": "Copy the selection in {material} colours",
+  "Sélectionnez d'abord une zone à décliner": "Select an area to make a variant of first",
+  "La sélection est vide : rien à décliner": "The selection is empty: nothing to make a variant of",
+  "La sélection est copiée avec les couleurs du matériau (les ombres et les lumières suivent) : la copie flotte au-dessus du dessin, on la déplace puis on la valide. L'original ne change pas.":
+    "The selection is copied with the material's colours (shadows and highlights follow): the copy floats above the drawing, move it then apply. The original is unchanged.",
+  "Variante « {material} » créée ({n} tons) — déplacez-la, puis validez (Entrée)":
+    "“{material}” variant created ({n} shades) — move it, then apply (Enter)",
 };
