@@ -89,6 +89,65 @@ const dateLabel = (ms: number, locale: string) =>
     minute: "2-digit",
   });
 
+interface FileNameFieldProps {
+  /** Libellé au-dessus du champ (« Texture .png », « Modèle .glb ») */
+  label: string;
+  value: string;
+  placeholder: string;
+  ariaLabel: string;
+  title: string;
+  /** Nom visé par la flèche, pour la bulle (« golden_sword.png ») */
+  next: string;
+  toggleLabel: string;
+  onChange: (value: string) => void;
+  /** Enregistrement quand le champ perd le focus */
+  onCommit: (value: string) => void;
+  onToggle: () => void;
+}
+
+/** Champ de nom de fichier avec la flèche ↔ qui bascule snake_case ↔ Majuscules */
+function FileNameField({
+  label,
+  value,
+  placeholder,
+  ariaLabel,
+  title,
+  next,
+  toggleLabel,
+  onChange,
+  onCommit,
+  onToggle,
+}: FileNameFieldProps) {
+  const { t } = useI18n();
+  return (
+    <label className="min-w-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+      {label}
+      <span className="relative mt-0.5 block">
+        <input
+          type="text"
+          value={value}
+          placeholder={placeholder}
+          spellCheck={false}
+          aria-label={ariaLabel}
+          title={title}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={(e) => onCommit(e.target.value)}
+          className={cn(inputClass, "h-7 min-w-0 px-1.5 pr-6 text-[11px]")}
+        />
+        <button
+          type="button"
+          aria-label={toggleLabel}
+          title={t("Changer le format : {name}", { name: next })}
+          onClick={onToggle}
+          className="absolute right-0.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-lime-300"
+        >
+          <ArrowLeftRight className="h-3 w-3" />
+        </button>
+      </span>
+    </label>
+  );
+}
+
 export default function LibraryDialog({
   current,
   currentThickness,
@@ -811,64 +870,48 @@ export default function LibraryDialog({
                         )}
                       />
                       <div className="mt-1.5 grid grid-cols-2 gap-1 px-0.5">
-                        <label className="min-w-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
-                          {t("Texture .png")}
-                          <input
-                            type="text"
-                            value={art.textureName ?? ""}
-                            placeholder={art.name}
-                            spellCheck={false}
-                            aria-label={t("Nom de la texture (.png)")}
-                            title={t("Nom du fichier .png dans le pack (vide : le nom de la création)")}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              setItems((prev) =>
-                                (prev ?? []).map((a) =>
-                                  a.id === art.id ? { ...a, textureName: value } : a
-                                )
-                              );
-                            }}
-                            onBlur={(e) => void setFileNames(art, { textureName: e.target.value })}
-                            className={cn(inputClass, "mt-0.5 h-7 min-w-0 px-1.5 text-[11px]")}
-                          />
-                        </label>
-                        <label className="min-w-0 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
-                          {t("Modèle .glb")}
-                          <span className="relative mt-0.5 block">
-                            <input
-                              type="text"
-                              value={art.modelName ?? ""}
-                              placeholder={art.name}
-                              spellCheck={false}
-                              aria-label={t("Nom du modèle (.glb)")}
-                              title={t("Nom du fichier .glb dans le pack (vide : le nom de la création)")}
-                              onChange={(e) => {
-                                const value = e.target.value;
-                                setItems((prev) =>
-                                  (prev ?? []).map((a) =>
-                                    a.id === art.id ? { ...a, modelName: value } : a
-                                  )
-                                );
-                              }}
-                              onBlur={(e) => void setFileNames(art, { modelName: e.target.value })}
-                              className={cn(inputClass, "h-7 min-w-0 px-1.5 pr-6 text-[11px]")}
-                            />
-                            <button
-                              type="button"
-                              aria-label={t("Changer le format du nom du modèle")}
-                              title={t("Changer le format : {name}", {
-                                name: `${toggleNameFormat(modelNameOf(art))}.glb`,
-                              })}
-                              onClick={() => {
-                                const next = toggleNameFormat(modelNameOf(art));
-                                void setFileNames(art, { modelName: next });
-                              }}
-                              className="absolute right-0.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-lime-300"
-                            >
-                              <ArrowLeftRight className="h-3 w-3" />
-                            </button>
-                          </span>
-                        </label>
+                        <FileNameField
+                          label={t("Texture .png")}
+                          value={art.textureName ?? ""}
+                          placeholder={art.name}
+                          ariaLabel={t("Nom de la texture (.png)")}
+                          title={t("Nom du fichier .png dans le pack (vide : le nom de la création)")}
+                          toggleLabel={t("Changer le format du nom de la texture")}
+                          next={`${toggleNameFormat(textureNameOf(art))}.png`}
+                          onChange={(value) =>
+                            setItems((prev) =>
+                              (prev ?? []).map((a) =>
+                                a.id === art.id ? { ...a, textureName: value } : a
+                              )
+                            )
+                          }
+                          onCommit={(value) => void setFileNames(art, { textureName: value })}
+                          onToggle={() =>
+                            void setFileNames(art, {
+                              textureName: toggleNameFormat(textureNameOf(art)),
+                            })
+                          }
+                        />
+                        <FileNameField
+                          label={t("Modèle .glb")}
+                          value={art.modelName ?? ""}
+                          placeholder={art.name}
+                          ariaLabel={t("Nom du modèle (.glb)")}
+                          title={t("Nom du fichier .glb dans le pack (vide : le nom de la création)")}
+                          toggleLabel={t("Changer le format du nom du modèle")}
+                          next={`${toggleNameFormat(modelNameOf(art))}.glb`}
+                          onChange={(value) =>
+                            setItems((prev) =>
+                              (prev ?? []).map((a) =>
+                                a.id === art.id ? { ...a, modelName: value } : a
+                              )
+                            )
+                          }
+                          onCommit={(value) => void setFileNames(art, { modelName: value })}
+                          onToggle={() =>
+                            void setFileNames(art, { modelName: toggleNameFormat(modelNameOf(art)) })
+                          }
+                        />
                       </div>
 
                       <ItemPicker
