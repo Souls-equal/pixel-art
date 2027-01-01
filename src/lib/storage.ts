@@ -1,4 +1,5 @@
 import { hexToPixel, isValidHex, type Snapshot } from "./art";
+import { DEFAULT_MATERIALS, normalizeMaterials, type Material } from "./materials";
 import type { Thickness } from "./model3d";
 
 /** Dessin + carte d'épaisseur du modèle 3D */
@@ -18,6 +19,8 @@ const DB_VERSION = 3;
 const KEY = "current";
 const LEGACY_KEY = "pixel-studio-drawing";
 const COLORS_KEY = "pixel-studio-colors";
+/** Matériaux personnalisés (palettes des variantes) */
+const MATERIALS_KEY = "pixel-studio-materials";
 
 let connection: Promise<IDBDatabase> | null = null;
 
@@ -102,6 +105,30 @@ export function loadCustomColors(): string[] {
 export function saveCustomColors(colors: string[]) {
   try {
     localStorage.setItem(COLORS_KEY, JSON.stringify(colors));
+  } catch {
+    /* ignore */
+  }
+}
+
+/* ---------------- Matériaux des variantes ---------------- */
+
+/**
+ * Palettes de matériaux du joueur, enregistrées dans le navigateur. Une entrée
+ * illisible ou vide est ignorée : on retombe alors sur les six matériaux livrés.
+ */
+export function loadMaterials(): Material[] {
+  try {
+    const list = normalizeMaterials(JSON.parse(localStorage.getItem(MATERIALS_KEY) ?? "null"));
+    if (list) return list;
+  } catch {
+    /* stockage refusé ou contenu illisible */
+  }
+  return DEFAULT_MATERIALS.map((m) => ({ ...m, colors: [...m.colors] }));
+}
+
+export function saveMaterials(materials: Material[]) {
+  try {
+    localStorage.setItem(MATERIALS_KEY, JSON.stringify(materials));
   } catch {
     /* ignore */
   }

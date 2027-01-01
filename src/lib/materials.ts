@@ -8,7 +8,7 @@ import type { Fragment } from "./selection";
  * Le dessin d'origine n'est pas touché : la copie flotte au-dessus de la toile,
  * on la déplace puis on la valide — comme n'importe quel collage.
  */
-export type MaterialId = "wood" | "stone" | "iron" | "gold" | "diamond" | "moonstone";
+export type MaterialId = string;
 
 export interface Material {
   id: MaterialId;
@@ -16,14 +16,16 @@ export interface Material {
   name: string;
   /** Dégradé du plus sombre au plus clair — l'ordre compte */
   colors: string[];
+  /** Matériau créé par le joueur : il peut être supprimé */
+  custom?: boolean;
 }
 
 /**
- * Les six matériaux du pack de textures, chacun en cinq tons : l'ombre la plus
+ * Les six matériaux livrés avec l'app, chacun en cinq tons : l'ombre la plus
  * profonde, deux tons de base et deux lumières. La pierre de lune est
  * **blanc / rose**, l'or tire vers le jaune, le diamant vers le cyan.
  */
-export const MATERIALS: Material[] = [
+export const DEFAULT_MATERIALS: Material[] = [
   {
     id: "wood",
     name: "Bois",
@@ -37,7 +39,7 @@ export const MATERIALS: Material[] = [
   {
     id: "iron",
     name: "Fer",
-    colors: ["#1d2128", "#384050", "#59637a", "#8590a5", "#bcc6d6"],
+    colors: ["#55617a", "#7c89a3", "#a3b0c7", "#cbd5e4", "#f0f5fc"],
   },
   {
     id: "gold",
@@ -56,7 +58,44 @@ export const MATERIALS: Material[] = [
   },
 ];
 
-export const materialById = (id: MaterialId) => MATERIALS.find((m) => m.id === id)!;
+/** Matériau livré avec l'app (pour « Rétablir ») */
+export const materialById = (id: MaterialId) => DEFAULT_MATERIALS.find((m) => m.id === id);
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+export const isHex = (value: unknown): value is string => typeof value === "string" && HEX.test(value);
+
+/** Matériaux valides : identifiant, nom et cinq tons */
+export function normalizeMaterials(value: unknown): Material[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const list: Material[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item as Record<string, unknown>;
+    if (typeof raw.id !== "string" || !raw.id) continue;
+    if (typeof raw.name !== "string" || !raw.name.trim()) continue;
+    if (!Array.isArray(raw.colors) || raw.colors.length < 2) continue;
+    if (!raw.colors.every(isHex)) continue;
+    list.push({
+      id: raw.id,
+      name: raw.name.trim().slice(0, 24),
+      colors: raw.colors.map((c) => String(c).toLowerCase()),
+      custom: raw.custom === true,
+    });
+  }
+  return list.length > 0 ? list : null;
+}
+
+/** Nouveau matériau vierge : cinq gris, prêt à être modifié */
+export function newMaterial(existing: Material[]): Material {
+  let n = existing.length + 1;
+  while (existing.some((m) => m.name === `Matériau ${n}`)) n++;
+  return {
+    id: `custom-${Date.now().toString(36)}-${Math.round(Math.random() * 1e4)}`,
+    name: `Matériau ${n}`,
+    colors: ["#2b2b31", "#4a4a52", "#6b6b74", "#9a9aa4", "#d6d6de"],
+    custom: true,
+  };
+}
 
 /** Luminance perçue d'une couleur packée (0 = transparent) */
 function luminance(pixel: number): number {

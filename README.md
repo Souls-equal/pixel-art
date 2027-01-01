@@ -128,6 +128,19 @@ variantes, jamais le dessin :
 Un décompte s'affiche dans les deux cas (« n cases gardent leurs couleurs »),
 pour savoir ce qui a été laissé de côté.
 
+**Palettes modifiables** : les six listes de tons appartiennent au joueur. Le
+crayon à droite d'un matériau ouvre un éditeur — nom libre (24 caractères) et
+cinq teintes (pipette, code hexadécimal ou roue) — puis « Enregistrer » : les
+variantes suivantes, y compris celles déjà en cours de placement, utilisent la
+nouvelle palette. « Nouveau matériau » ajoute une liste de plus (nom et teintes
+libres, pastille avec une étoile) ; « Supprimer » ne s'applique qu'aux listes
+créées, tandis que « Rétablir » rend à un matériau d'origine ses tons du pack.
+« Rétablir tout » réinstalle les six listes par défaut. Tout est gardé d'une
+session à l'autre dans le navigateur (`pixel-studio-materials`), sans toucher
+aux dessins. Le **Fer** est proposé très clair — acier bleuté du `#55617a` au
+`#f0f5fc`, plus lumineux que la pierre ton par ton — pour rester lisible sur les
+manches et les lames claires du pack.
+
 Les couleurs sont réécrites **par niveau d'ombre** : le ton le plus sombre de la
 sélection prend l'ombre du matériau, le plus clair prend sa lumière, et les tons
 intermédiaires se répartissent entre les deux. Un dégradé de bois devient donc un

@@ -81,8 +81,10 @@ import {
 import {
   loadCustomColors,
   loadDrawing,
+  loadMaterials,
   saveCustomColors,
   saveDrawing,
+  saveMaterials,
   type SavedDrawing,
 } from "./lib/storage";
 import { useI18n } from "./lib/i18n";
@@ -99,7 +101,14 @@ import {
   type PasteMode,
   type Selection,
 } from "./lib/selection";
-import { countMask, recolorFragment, type Material, type ProtectMask } from "./lib/materials";
+import {
+  DEFAULT_MATERIALS,
+  countMask,
+  materialById,
+  recolorFragment,
+  type Material,
+  type ProtectMask,
+} from "./lib/materials";
 import {
   clampFragment,
   fragmentSelection,
@@ -347,6 +356,8 @@ export default function App() {
   const referenceInputRef = useRef<HTMLInputElement>(null);
   /** Ctrl+S hors modification : la galerie s'ouvre avec le nom à choisir */
   const [askName, setAskName] = useState(false);
+  /** Palettes des variantes de matériau, modifiables par le joueur */
+  const [materials, setMaterials] = useState<Material[]>(loadMaterials);
   /** Couleurs qui ne changent jamais dans les variantes de matériau */
   const [lockedColors, setLockedColors] = useState<number[]>([]);
   /** Zone de la toile exclue des variantes de matériau (une case par pixel) */
@@ -562,6 +573,41 @@ export default function App() {
   const clearProtect = () => {
     setProtectMask(null);
     notify(t("Zone non affectée effacée"));
+  };
+
+  /** Enregistre un matériau : ajout s'il est nouveau, mise à jour sinon */
+  const saveMaterial = (material: Material) => {
+    const exists = materials.some((m) => m.id === material.id);
+    setMaterials((prev) =>
+      exists ? prev.map((m) => (m.id === material.id ? { ...material } : m)) : [...prev, { ...material }]
+    );
+    notify(
+      exists
+        ? t("Matériau « {name} » mis à jour", { name: t(material.name) })
+        : t("Matériau « {name} » créé", { name: t(material.name) })
+    );
+  };
+
+  const deleteMaterial = (id: string) => {
+    const gone = materials.find((m) => m.id === id);
+    setMaterials((prev) => prev.filter((m) => m.id !== id));
+    if (gone) notify(t("Matériau « {name} » supprimé", { name: t(gone.name) }));
+  };
+
+  /** Rétablit un matériau livré avec l'app (ou retire un matériau créé) */
+  const resetMaterial = (id: string) => {
+    const original = materialById(id);
+    if (!original) {
+      deleteMaterial(id);
+      return;
+    }
+    setMaterials((prev) => prev.map((m) => (m.id === id ? { ...original, colors: [...original.colors] } : m)));
+    notify(t("Couleurs d'origine de « {name} » rétablies", { name: t(original.name) }));
+  };
+
+  const resetMaterials = () => {
+    setMaterials(DEFAULT_MATERIALS.map((m) => ({ ...m, colors: [...m.colors] })));
+    notify(t("Les six matériaux d'origine sont rétablis"));
   };
 
   /**
@@ -1532,6 +1578,9 @@ export default function App() {
 
   useEffect(() => saveCustomColors(customColors), [customColors]);
 
+  // Les palettes de matériaux suivent le joueur d'une session à l'autre
+  useEffect(() => saveMaterials(materials), [materials]);
+
   /* ---------------- Clavier, collage, glisser-déposer ---------------- */
 
   const dialogOpen = importSource !== null;
@@ -1737,6 +1786,11 @@ export default function App() {
   const materialVariants = {
     ready: selection !== null,
     onCreate: createVariant,
+    materials,
+    onSaveMaterial: saveMaterial,
+    onDeleteMaterial: deleteMaterial,
+    onResetMaterial: resetMaterial,
+    onResetMaterials: resetMaterials,
     locked: lockedColors.map(pixelToHex),
     currentColor: color,
     onAddLocked: addLockedColor,
